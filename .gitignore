@@ -1,6 +1,6 @@
 # Build/runtime artifacts (recreated by scripts/install.ps1)
 .tools/
-bin/
+/bin/
 agent/node_modules/
 desktop/build/
 desktop/app/
