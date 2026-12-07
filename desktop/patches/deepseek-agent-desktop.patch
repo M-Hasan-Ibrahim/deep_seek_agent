@@ -77,18 +77,49 @@ index 4116f4a..97ea292 100644
            <SettingsGeneralV2 sessionID={props.sessionID} />
          </TabsV2.Content>
 diff --git a/packages/app/src/components/titlebar.tsx b/packages/app/src/components/titlebar.tsx
-index 906074b..c5ae640 100644
+index 906074b..9f1f640 100644
 --- a/packages/app/src/components/titlebar.tsx
 +++ b/packages/app/src/components/titlebar.tsx
-@@ -38,6 +38,7 @@ import { ServerConnection, useServer } from "@/context/server"
+@@ -38,6 +38,8 @@ import { ServerConnection, useServer } from "@/context/server"
  import { tabKey, useTabs } from "@/context/tabs"
  import type { PromptSession } from "@/context/prompt"
  import "./titlebar.css"
 +import { DeepSeekKeyBadge } from "@/deepseek-agent/key-badge"
++import { historyPanel } from "@/deepseek-agent/history-state"
  import { newTabTooltipKeybind } from "./command-tooltip-keybind"
  import { normalizeSessionInfo } from "@/utils/session"
  
-@@ -591,6 +592,7 @@ export function Titlebar(props: { update?: TitlebarUpdate; debugTools?: { visibl
+@@ -383,6 +385,29 @@ export function Titlebar(props: { update?: TitlebarUpdate; debugTools?: { visibl
+                 <Show when={windows() || linux()}>
+                   <WindowsAppMenu command={command} platform={platform} variant="v2" />
+                 </Show>
++                <TooltipV2
++                  placement="bottom"
++                  value={
++                    <>
++                      {historyPanel.opened() ? "Hide conversation history" : "Show conversation history"}
++                      <KeybindV2 keys={command.keybindParts("sidebar.toggle")} variant="neutral" />
++                    </>
++                  }
++                  class="shrink-0"
++                >
++                  <IconButtonV2
++                    type="button"
++                    variant="ghost-muted"
++                    size="large"
++                    class="!w-9 shrink-0"
++                    data-component="deepseek-history-toggle"
++                    icon={<Icon size="small" name={historyPanel.opened() ? "sidebar-active" : "sidebar"} />}
++                    state={historyPanel.opened() ? "pressed" : undefined}
++                    onClick={historyPanel.toggle}
++                    aria-label="Toggle conversation history"
++                    aria-pressed={historyPanel.opened()}
++                  />
++                </TooltipV2>
+                 <TooltipV2
+                   placement="bottom"
+                   value={
+@@ -591,6 +616,7 @@ export function Titlebar(props: { update?: TitlebarUpdate; debugTools?: { visibl
                }}
                data-tauri-drag-region
              >
@@ -96,7 +127,7 @@ index 906074b..c5ae640 100644
                <div id="opencode-titlebar-right" class="flex items-center gap-1 shrink-0 justify-end" />
                <Show when={windows()}>
                  <div class="shrink-0" style={{ width: windowsControlsWidth() }} />
-@@ -622,6 +624,7 @@ function TitlebarV2Right(props: { state: TitlebarV2RightState }) {
+@@ -622,6 +648,7 @@ function TitlebarV2Right(props: { state: TitlebarV2RightState }) {
        <Show when={props.state.update.visible}>
          <TitlebarUpdateIconButton state={props.state.update} />
        </Show>
@@ -118,6 +149,247 @@ index 0408b23..ecbad1a 100644
  }
  
  export type Platform = PlatformBase &
+diff --git a/packages/app/src/deepseek-agent/history-panel.tsx b/packages/app/src/deepseek-agent/history-panel.tsx
+new file mode 100644
+index 0000000..bfdf00b
+--- /dev/null
++++ b/packages/app/src/deepseek-agent/history-panel.tsx
+@@ -0,0 +1,199 @@
++// DeepSeek Agent: collapsible left panel with the history of previous conversations (new layout).
++// Uses the same session index/controllers as the OpenCode home page, so it shows exactly the
++// conversations stored by the engine (terminal and desktop) and opens them as tabs.
++import { DateTime } from "luxon"
++import { For, Show, createMemo, createSignal } from "solid-js"
++import { IconButtonV2 } from "@opencode-ai/ui/v2/icon-button-v2"
++import { Icon as IconV2 } from "@opencode-ai/ui/v2/icon"
++import { TooltipV2 } from "@opencode-ai/ui/v2/tooltip-v2"
++import { useCommand } from "@/context/command"
++import { useLayout } from "@/context/layout"
++import { createHomeController } from "@/pages/home/home-controller"
++import { createHomeSessionsController } from "@/pages/home/home-sessions-controller"
++import type { Session } from "@opencode-ai/sdk/v2/client"
++import { pathKey } from "@/utils/path-key"
++import { sessionTitle } from "@/utils/session-title"
++import { historyPanel } from "./history-state"
++
++const SEARCH_LIMIT = 200
++const LIST_LIMIT = 500
++
++type Entry = { session: Session; projectName: string }
++type Group = { id: string; title: string; sessions: Entry[] }
++
++const updated = (s: Session) => s.time.updated ?? s.time.created
++
++function folderName(directory: string) {
++  const parts = directory.split(/[\\/]+/).filter(Boolean)
++  return parts[parts.length - 1] ?? directory
++}
++
++function when(record: Entry) {
++  const t = DateTime.fromMillis(record.session.time.updated ?? record.session.time.created)
++  const now = DateTime.now()
++  if (t.hasSame(now, "day")) return t.toFormat("HH:mm")
++  if (t.hasSame(now, "year")) return t.toFormat("d LLL")
++  return t.toFormat("d LLL yyyy")
++}
++
++export function HistoryPanel() {
++  const home = createHomeController()
++  const sessions = createHomeSessionsController(home)
++  const command = useCommand()
++  const layout = useLayout()
++  const [query, setQuery] = createSignal("")
++
++  const activeId = () => {
++    const route = layout.route()
++    return route.type === "session" ? route.sessionId : undefined
++  }
++
++  // All top-level conversations known to the engine (terminal + desktop), newest first.
++  const entries = createMemo<Entry[]>(() => {
++    const projects = home.project.list()
++    const seen = new Set<string>()
++    return [...sessions.data.allSessions()]
++      .filter((s) => !s.parentID && !s.time.archived && !seen.has(s.id) && seen.add(s.id))
++      .sort((a, b) => updated(b) - updated(a))
++      .slice(0, LIST_LIMIT)
++      .map((session) => {
++        const dir = pathKey(session.directory)
++        const project = projects.find(
++          (p) => pathKey(p.worktree) === dir || p.sandboxes?.some((sb) => pathKey(sb) === dir),
++        )
++        return { session, projectName: project?.name || folderName(project?.worktree ?? session.directory) }
++      })
++  })
++
++  const groups = createMemo<Group[]>(() => {
++    const q = query().trim().toLowerCase()
++    if (!q) {
++      const now = DateTime.now()
++      const yesterday = now.minus({ days: 1 })
++      const day = (e: Entry) => DateTime.fromMillis(updated(e.session))
++      const list = entries()
++      return [
++        { id: "today", title: "Today", sessions: list.filter((e) => day(e).hasSame(now, "day")) },
++        { id: "yesterday", title: "Yesterday", sessions: list.filter((e) => day(e).hasSame(yesterday, "day")) },
++        {
++          id: "older",
++          title: "Older",
++          sessions: list.filter((e) => !day(e).hasSame(now, "day") && !day(e).hasSame(yesterday, "day")),
++        },
++      ]
++    }
++    const matches = entries()
++      .filter(
++        (r) =>
++          (sessionTitle(r.session.title) || "").toLowerCase().includes(q) ||
++          r.projectName.toLowerCase().includes(q) ||
++          r.session.directory.toLowerCase().includes(q),
++      )
++      .slice(0, SEARCH_LIMIT)
++    return [{ id: "results", title: `${matches.length} result${matches.length === 1 ? "" : "s"}`, sessions: matches }]
++  })
++
++  return (
++    <aside
++      data-component="deepseek-history-panel"
++      aria-label="Conversation history"
++      class="m-2 mr-0 flex w-[280px] shrink-0 flex-col overflow-hidden rounded-[10px] bg-v2-background-bg-base shadow-[var(--v2-elevation-raised)]"
++    >
++      <div class="flex h-11 shrink-0 items-center gap-1 pl-3 pr-1.5">
++        <span class="flex-1 text-[13px] text-v2-text-text-base [font-weight:530]">History</span>
++        <TooltipV2 placement="bottom" value="New conversation">
++          <IconButtonV2
++            type="button"
++            variant="ghost-muted"
++            size="large"
++            icon={<IconV2 name="plus" />}
++            aria-label="New conversation"
++            onClick={() => command.trigger("tab.new")}
++          />
++        </TooltipV2>
++        <TooltipV2 placement="bottom" value="Close panel (Ctrl+Shift+B)">
++          <IconButtonV2
++            type="button"
++            variant="ghost-muted"
++            size="large"
++            icon={<IconV2 name="close" />}
++            aria-label="Close history panel"
++            onClick={historyPanel.close}
++          />
++        </TooltipV2>
++      </div>
++
++      <div class="px-2 pb-2">
++        <div class="flex h-8 items-center gap-2 rounded-[6px] bg-v2-background-bg-layer-02 px-2">
++          <IconV2 name="magnifying-glass" class="text-v2-icon-icon-muted" />
++          <input
++            type="search"
++            value={query()}
++            onInput={(e) => setQuery(e.currentTarget.value)}
++            onKeyDown={(e) => {
++              if (e.key === "Escape") setQuery("")
++            }}
++            placeholder="Search conversations"
++            spellcheck={false}
++            autocomplete="off"
++            class="min-w-0 flex-1 border-0 bg-transparent text-[13px] text-v2-text-text-base outline-0 placeholder:text-v2-text-text-faint"
++          />
++        </div>
++      </div>
++
++      <div class="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
++        <Show when={sessions.data.loading() && entries().length === 0}>
++          <div class="px-2 py-3 text-[12px] text-v2-text-text-muted">Loading conversations...</div>
++        </Show>
++        <Show when={!sessions.data.loading() && groups().every((g) => g.sessions.length === 0)}>
++          <div class="px-2 py-3 text-[12px] text-v2-text-text-muted">
++            {query() ? "No matching conversations." : "No conversations yet."}
++          </div>
++        </Show>
++        <For each={groups()}>
++          {(group) => (
++            <Show when={group.sessions.length > 0}>
++              <div class="px-2 pb-1 pt-3 text-[11px] uppercase tracking-wide text-v2-text-text-faint">{group.title}</div>
++              <For each={group.sessions}>
++                {(record) => {
++                  const title = () => sessionTitle(record.session.title) || record.session.id
++                  const active = () => activeId() === record.session.id
++                  return (
++                    <button
++                      type="button"
++                      data-component="deepseek-history-item"
++                      data-session-id={record.session.id}
++                      title={`${title()}\n${record.session.directory}`}
++                      class="flex w-full min-w-0 flex-col items-start gap-0.5 rounded-[6px] px-2 py-1.5 text-left transition-colors duration-[120ms] hover:bg-v2-overlay-simple-overlay-hover focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none"
++                      classList={{ "bg-v2-background-bg-layer-04": active() }}
++                      onClick={(e) => sessions.session.open(record.session, { background: e.ctrlKey || e.metaKey })}
++                      onAuxClick={(e) => {
++                        if (e.button !== 1) return
++                        e.preventDefault()
++                        sessions.session.open(record.session, { background: true })
++                      }}
++                    >
++                      <span
++                        class="w-full truncate text-[13px] [font-weight:500]"
++                        classList={{
++                          "text-v2-text-text-base": active(),
++                          "text-v2-text-text-muted": !active(),
++                        }}
++                      >
++                        {title()}
++                      </span>
++                      <span class="flex w-full min-w-0 gap-2 text-[11px] text-v2-text-text-faint">
++                        <span class="min-w-0 flex-1 truncate">{record.projectName}</span>
++                        <span class="shrink-0">{when(record)}</span>
++                      </span>
++                    </button>
++                  )
++                }}
++              </For>
++            </Show>
++          )}
++        </For>
++      </div>
++    </aside>
++  )
++}
+diff --git a/packages/app/src/deepseek-agent/history-state.ts b/packages/app/src/deepseek-agent/history-state.ts
+new file mode 100644
+index 0000000..b2d769a
+--- /dev/null
++++ b/packages/app/src/deepseek-agent/history-state.ts
+@@ -0,0 +1,30 @@
++// DeepSeek Agent: open/closed state of the left conversation-history panel (new layout).
++// Shared by the panel, the title-bar toggle and the "sidebar.toggle" command; persisted locally.
++import { createRoot, createSignal } from "solid-js"
++
++const KEY = "deepseek-agent.history-panel.open"
++
++function initial() {
++  try {
++    const v = localStorage.getItem(KEY)
++    return v === null ? true : v === "1"
++  } catch {
++    return true
++  }
++}
++
++const [opened, setOpened] = createRoot(() => createSignal(initial()))
++
++function set(value: boolean) {
++  setOpened(value)
++  try {
++    localStorage.setItem(KEY, value ? "1" : "0")
++  } catch {}
++}
++
++export const historyPanel = {
++  opened,
++  open: () => set(true),
++  close: () => set(false),
++  toggle: () => set(!opened()),
++}
 diff --git a/packages/app/src/deepseek-agent/key-badge.tsx b/packages/app/src/deepseek-agent/key-badge.tsx
 new file mode 100644
 index 0000000..c6ce37c
@@ -516,6 +788,77 @@ index 0000000..cfdfca0
 +  relaunch(): Promise<void>
 +  onChanged(callback: () => void): () => void
 +}
+diff --git a/packages/app/src/pages/home/home-sessions-controller.tsx b/packages/app/src/pages/home/home-sessions-controller.tsx
+index f306f20..14f5914 100644
+--- a/packages/app/src/pages/home/home-sessions-controller.tsx
++++ b/packages/app/src/pages/home/home-sessions-controller.tsx
+@@ -168,6 +168,9 @@ export function createHomeSessionsController(home: HomeController) {
+       language,
+     },
+     data: {
++      // DeepSeek Agent: every indexed session of the focused server (no project filter, no
++      // per-project limit), used by the conversation-history panel.
++      allSessions: () => homeSessions().sessions(sessionLoad.data, sessionEventLoad.data),
+       records,
+       groups,
+       loading: () => sessionLoad.isLoading,
+diff --git a/packages/app/src/pages/layout-new.tsx b/packages/app/src/pages/layout-new.tsx
+index 6d76ca8..ca5f817 100644
+--- a/packages/app/src/pages/layout-new.tsx
++++ b/packages/app/src/pages/layout-new.tsx
+@@ -1,10 +1,13 @@
+-import { createEffect, Suspense, type ParentProps } from "solid-js"
++import { createEffect, Show, Suspense, type ParentProps } from "solid-js"
+ import { createStore } from "solid-js/store"
+ import { DebugBar } from "@/components/debug-bar"
+ import { TabsInfoPopup } from "@/components/help-button"
+ import { Titlebar, type TitlebarUpdate } from "@/components/titlebar"
+ import { usePlatform } from "@/context/platform"
+ import { setV2Toast, ToastRegion } from "@/utils/toast"
++import { useCommand } from "@/context/command"
++import { HistoryPanel } from "@/deepseek-agent/history-panel"
++import { historyPanel } from "@/deepseek-agent/history-state"
+ 
+ export default function NewLayout(props: ParentProps) {
+   const platform = usePlatform()
+@@ -12,6 +15,19 @@ export default function NewLayout(props: ParentProps) {
+ 
+   createEffect(() => setV2Toast(true))
+ 
++  // DeepSeek Agent: the native "Toggle Sidebar" menu item and Ctrl+Shift+B open/close the history panel
++  // (Ctrl+B is already "home.toggle" in this layout).
++  const command = useCommand()
++  command.register("deepseek-history", () => [
++    {
++      id: "sidebar.toggle",
++      title: "Toggle conversation history",
++      category: "View",
++      keybind: "mod+shift+b",
++      onSelect: () => historyPanel.toggle(),
++    },
++  ])
++
+   const update: TitlebarUpdate = {
+     version: () => {
+       const state = platform.updater?.state()
+@@ -38,9 +54,14 @@ export default function NewLayout(props: ParentProps) {
+             : undefined
+         }
+       />
+-      <main class="flex-1 min-h-0 min-w-0 overflow-x-hidden flex flex-col items-start contain-strict">
+-        <Suspense>{props.children}</Suspense>
+-      </main>
++      <div class="flex-1 min-h-0 min-w-0 flex flex-row">
++        <Show when={historyPanel.opened()}>
++          <HistoryPanel />
++        </Show>
++        <main class="flex-1 min-h-0 min-w-0 overflow-x-hidden flex flex-col items-start contain-strict">
++          <Suspense>{props.children}</Suspense>
++        </main>
++      </div>
+       {import.meta.env.DEV && state.debugTools && <DebugBar inline />}
+       <TabsInfoPopup />
+       <ToastRegion v2 />
 diff --git a/packages/desktop/electron-builder.config.ts b/packages/desktop/electron-builder.config.ts
 index f7bf703..84fd46d 100644
 --- a/packages/desktop/electron-builder.config.ts

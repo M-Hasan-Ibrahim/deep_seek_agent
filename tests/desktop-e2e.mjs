@@ -6,6 +6,7 @@
 // app's own authenticated loopback engine server, exactly like the UI does.
 // Prints one line "RESULTS <json>" at the end.
 import { spawn, spawnSync } from "node:child_process"
+import http from "node:http"
 import { readFileSync, existsSync } from "node:fs"
 import { join, dirname } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -113,15 +114,32 @@ let server
 async function api(method, path, body) {
   const url = new URL(path, server.url)
   url.searchParams.set("directory", WS)
-  const res = await fetch(url, {
-    method,
-    headers: {
-      authorization: "Basic " + Buffer.from(`${server.username}:${server.password}`).toString("base64"),
-      "content-type": "application/json",
-    },
-    body: body ? JSON.stringify(body) : undefined,
+  // node:http without keep-alive: undici's fetch can reuse a socket the server is closing,
+  // which surfaces as a spurious ECONNRESET under concurrency.
+  const payload = body ? JSON.stringify(body) : undefined
+  const res = await new Promise((resolve, reject) => {
+    const req = http.request(
+      url,
+      {
+        method,
+        agent: false,
+        headers: {
+          authorization: "Basic " + Buffer.from(`${server.username}:${server.password}`).toString("base64"),
+          "content-type": "application/json",
+          ...(payload ? { "content-length": Buffer.byteLength(payload) } : {}),
+        },
+      },
+      (r) => {
+        let data = ""
+        r.setEncoding("utf8")
+        r.on("data", (c) => (data += c))
+        r.on("end", () => resolve({ status: r.statusCode, text: data }))
+      },
+    )
+    req.on("error", reject)
+    req.end(payload)
   })
-  const text = await res.text()
+  const text = res.text
   let json
   try {
     json = JSON.parse(text)
@@ -327,6 +345,47 @@ try {
     assert(r.status === 200, `prompt failed ${r.status}`)
     assert(authFor("DJ1").join() === mockFp(K.K1), `used ${authFor("DJ1")}`)
   })
+
+  const savedPanel = await evaluate("localStorage.getItem('deepseek-agent.history-panel.open')")
+  await test("J", "history panel: open by default, lists desktop + terminal conversations, toggles, opens a conversation", async () => {
+    // Start from a fresh state (the user's own setting is restored afterwards).
+    await evaluate("localStorage.removeItem('deepseek-agent.history-panel.open'); location.reload()")
+    await sleep(3000)
+    const panel = () => evaluate("!!document.querySelector('[data-component=deepseek-history-panel]')")
+    const ids = () => evaluate("[...document.querySelectorAll('[data-component=deepseek-history-item]')].map(e => e.dataset.sessionId)")
+    assert(await waitFor(panel, 15000), "history panel not visible by default")
+    assert(await waitFor(async () => (await ids()).includes(S1), 20000), "desktop conversation missing from the history panel")
+    if (RESUMED) assert((await ids()).includes(RESUMED), "terminal conversation missing from the history panel")
+    // title-bar toggle closes and reopens it
+    await evaluate("document.querySelector('[aria-label=\"Toggle conversation history\"]').click()")
+    assert(await waitFor(async () => !(await panel()), 5000), "toggle did not close the panel")
+    await evaluate("document.querySelector('[aria-label=\"Toggle conversation history\"]').click()")
+    assert(await waitFor(panel, 5000), "toggle did not reopen the panel")
+    // Ctrl+Shift+B (sidebar.toggle command)
+    await evaluate("document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'B', code: 'KeyB', ctrlKey: true, shiftKey: true, bubbles: true }))")
+    const viaKey = await waitFor(async () => !(await panel()), 5000)
+    if (!viaKey) throw new Error("Ctrl+Shift+B did not toggle the panel")
+    await evaluate("document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'B', code: 'KeyB', ctrlKey: true, shiftKey: true, bubbles: true }))")
+    assert(await waitFor(panel, 5000), "Ctrl+Shift+B did not reopen the panel")
+    // clicking an entry opens that conversation
+    await evaluate(`document.querySelector('[data-component=deepseek-history-item][data-session-id="${S1}"]').click()`)
+    // The renderer routes in memory, so check the app's own route state: the opened conversation
+    // becomes the active one (highlighted in the panel) and shows its title in a tab.
+    assert(
+      await waitFor(async () => !!(await evaluate(`document.querySelector('[data-session-id="${S1}"].bg-v2-background-bg-layer-04')`)), 10000),
+      "clicking the entry did not open (activate) the conversation",
+    )
+    // the close (x) button hides it and the state survives a restart
+    await evaluate("document.querySelector('[data-component=deepseek-history-panel] [aria-label=\"Close history panel\"]').click()")
+    assert(await waitFor(async () => !(await panel()), 5000), "close button did not hide the panel")
+    await quit()
+    await launch()
+    await sleep(4000)
+    assert(!(await panel()), "closed state was not remembered after restart")
+    await evaluate("document.querySelector('[aria-label=\"Toggle conversation history\"]').click()")
+    assert(await waitFor(panel, 5000), "panel did not reopen after restart")
+  })
+  if (savedPanel !== null) await evaluate(`localStorage.setItem('deepseek-agent.history-panel.open', ${JSON.stringify(savedPanel)})`).catch(() => {})
 } finally {
   const clean = await quit()
   results.push({ group: "G", name: "desktop exits cleanly without orphaned processes", result: clean ? "PASS" : "FAIL", detail: clean ? "" : "had to force-kill", ms: 0 })

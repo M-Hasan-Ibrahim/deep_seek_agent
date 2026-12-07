@@ -29,7 +29,7 @@ expected HTTP 401).
 
 | Suite | Result |
 |---|---|
-| Mocked suite (`run-tests.ps1`) | **52 passed, 0 failed** |
+| Mocked suite (`run-tests.ps1`) | **53 passed, 0 failed** |
 | Installation (`install-tests.ps1`) | **8 passed, 0 failed** |
 | TUI smoke (`tui-smoke.ps1`) | **passed** |
 | `update.ps1 -NoPull` | ran successfully: pinned state re-applied, "Engine is current (1.19.6)" |

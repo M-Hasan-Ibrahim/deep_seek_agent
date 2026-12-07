@@ -112,6 +112,13 @@ button, model picker, light/dark themes), with these additions:
   - **Test Connection**
   - **Remove Default API**: asks for confirmation.
   - Default model, permission mode, the project-configuration trust switch, and diagnostics.
+- **Conversation history panel** (left side):
+  - lists all previous conversations, from the desktop and from the terminal, grouped into Today,
+    Yesterday and Older, with project/folder and time;
+  - has search, a "+" button for a new conversation, and highlights the open conversation;
+  - click a conversation to open it, or Ctrl/middle-click to open it in a background tab;
+  - open or close it with the sidebar button at the left of the title bar, **Ctrl+Shift+B**,
+    View > Toggle Sidebar, or its × button. The app remembers whether it was open.
 - **Title bar badge**: which key the current conversation uses, for example
   `Personal API (sk-********1234) · default` or `… · session-only`. Click it to manage keys.
 
