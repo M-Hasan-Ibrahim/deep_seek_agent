@@ -1,0 +1,1061 @@
+diff --git a/packages/app/package.json b/packages/app/package.json
+index f470c30..9ef49ed 100644
+--- a/packages/app/package.json
++++ b/packages/app/package.json
+@@ -9,6 +9,7 @@
+     "./i18n/desktop-native": "./src/i18n/desktop-native.ts",
+     "./updater": "./src/updater.ts",
+     "./wsl/types": "./src/wsl/types.ts",
++    "./deepseek-agent/types": "./src/deepseek-agent/types.ts",
+     "./vite": "./vite.js",
+     "./index.css": "./src/index.css"
+   },
+diff --git a/packages/app/src/components/dialog-settings.tsx b/packages/app/src/components/dialog-settings.tsx
+index b554fa7..bfc9fab 100644
+--- a/packages/app/src/components/dialog-settings.tsx
++++ b/packages/app/src/components/dialog-settings.tsx
+@@ -10,6 +10,7 @@ import { SettingsKeybinds } from "./settings-keybinds"
+ import { SettingsProviders } from "./settings-providers"
+ import { SettingsModels } from "./settings-models"
+ import { SettingsServers } from "./settings-servers"
++import { DeepSeekAgentSettings } from "@/deepseek-agent/settings-panel"
+ 
+ export const DialogSettings: Component<{ defaultValue?: string }> = (props) => {
+   const language = useLanguage()
+@@ -37,6 +38,10 @@ export const DialogSettings: Component<{ defaultValue?: string }> = (props) => {
+                 <div class="flex flex-col gap-1.5">
+                   <Tabs.SectionTitle>{language.t("settings.section.desktop")}</Tabs.SectionTitle>
+                   <div class="flex flex-col gap-1.5 w-full">
++                    <Tabs.Trigger value="deepseek">
++                      <Icon name="providers" />
++                      DeepSeek API
++                    </Tabs.Trigger>
+                     <Tabs.Trigger value="general">
+                       <Icon name="sliders" />
+                       {language.t("settings.tab.general")}
+@@ -73,6 +78,9 @@ export const DialogSettings: Component<{ defaultValue?: string }> = (props) => {
+             </div>
+           </div>
+         </Tabs.List>
++        <Tabs.Content value="deepseek" class="no-scrollbar">
++          <DeepSeekAgentSettings />
++        </Tabs.Content>
+         <Tabs.Content value="general" class="no-scrollbar">
+           <SettingsGeneral />
+         </Tabs.Content>
+diff --git a/packages/app/src/components/settings-v2/dialog-settings-v2.tsx b/packages/app/src/components/settings-v2/dialog-settings-v2.tsx
+index 4116f4a..97ea292 100644
+--- a/packages/app/src/components/settings-v2/dialog-settings-v2.tsx
++++ b/packages/app/src/components/settings-v2/dialog-settings-v2.tsx
+@@ -14,6 +14,7 @@ import { useDialog } from "@opencode-ai/ui/context/dialog"
+ import { useLayout } from "@/context/layout"
+ import { useTabs } from "@/context/tabs"
+ import { useServerSync } from "@/context/server-sync"
++import { DeepSeekAgentSettings } from "@/deepseek-agent/settings-panel"
+ 
+ export const DialogSettings: Component<{
+   sessionID?: string
+@@ -57,6 +58,10 @@ export const DialogSettings: Component<{
+                 <div class="flex flex-col gap-1.5">
+                   <TabsV2.SectionTitle>{language.t("settings.section.desktop")}</TabsV2.SectionTitle>
+                   <div class="flex flex-col gap-1.5 w-full">
++                    <TabsV2.Trigger value="deepseek">
++                      <Icon name="providers" />
++                      DeepSeek API
++                    </TabsV2.Trigger>
+                     <TabsV2.Trigger value="general">
+                       <Icon name="sliders" />
+                       {language.t("settings.tab.general")}
+@@ -93,6 +98,9 @@ export const DialogSettings: Component<{
+             </div>
+           </div>
+         </TabsV2.List>
++        <TabsV2.Content value="deepseek" class="settings-v2-panel">
++          <DeepSeekAgentSettings />
++        </TabsV2.Content>
+         <TabsV2.Content value="general" class="settings-v2-panel">
+           <SettingsGeneralV2 sessionID={props.sessionID} />
+         </TabsV2.Content>
+diff --git a/packages/app/src/components/titlebar.tsx b/packages/app/src/components/titlebar.tsx
+index 906074b..c5ae640 100644
+--- a/packages/app/src/components/titlebar.tsx
++++ b/packages/app/src/components/titlebar.tsx
+@@ -38,6 +38,7 @@ import { ServerConnection, useServer } from "@/context/server"
+ import { tabKey, useTabs } from "@/context/tabs"
+ import type { PromptSession } from "@/context/prompt"
+ import "./titlebar.css"
++import { DeepSeekKeyBadge } from "@/deepseek-agent/key-badge"
+ import { newTabTooltipKeybind } from "./command-tooltip-keybind"
+ import { normalizeSessionInfo } from "@/utils/session"
+ 
+@@ -591,6 +592,7 @@ export function Titlebar(props: { update?: TitlebarUpdate; debugTools?: { visibl
+               }}
+               data-tauri-drag-region
+             >
++              <DeepSeekKeyBadge />
+               <div id="opencode-titlebar-right" class="flex items-center gap-1 shrink-0 justify-end" />
+               <Show when={windows()}>
+                 <div class="shrink-0" style={{ width: windowsControlsWidth() }} />
+@@ -622,6 +624,7 @@ function TitlebarV2Right(props: { state: TitlebarV2RightState }) {
+       <Show when={props.state.update.visible}>
+         <TitlebarUpdateIconButton state={props.state.update} />
+       </Show>
++      <DeepSeekKeyBadge />
+       <div id="opencode-titlebar-right" class="flex shrink-0 items-center justify-end gap-0" />
+     </div>
+   )
+diff --git a/packages/app/src/context/platform.tsx b/packages/app/src/context/platform.tsx
+index 0408b23..ecbad1a 100644
+--- a/packages/app/src/context/platform.tsx
++++ b/packages/app/src/context/platform.tsx
+@@ -121,6 +121,9 @@ type PlatformBase = {
+ 
+   /** Record a fatal renderer error in platform logs (desktop only) */
+   recordFatalRendererError?(error: FatalRendererErrorLog): Promise<void>
++
++  /** DeepSeek Agent credential/settings bridge (desktop only) */
++  deepseekAgent?: import("@/deepseek-agent/types").DeepSeekAgentApi
+ }
+ 
+ export type Platform = PlatformBase &
+diff --git a/packages/app/src/deepseek-agent/key-badge.tsx b/packages/app/src/deepseek-agent/key-badge.tsx
+new file mode 100644
+index 0000000..c6ce37c
+--- /dev/null
++++ b/packages/app/src/deepseek-agent/key-badge.tsx
+@@ -0,0 +1,62 @@
++// DeepSeek Agent: title-bar indicator of the API credential used by the current conversation.
++import { useDialog } from "@opencode-ai/ui/context/dialog"
++import { type Component, Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js"
++import { useLayout } from "@/context/layout"
++import { usePlatform } from "@/context/platform"
++import { useSettings } from "@/context/settings"
++import type { DsaStatus } from "./types"
++
++export const DeepSeekKeyBadge: Component = () => {
++  const platform = usePlatform()
++  const layout = useLayout()
++  const dialog = useDialog()
++  const settings = useSettings()
++  const api = platform.deepseekAgent
++  const [status, setStatus] = createSignal<DsaStatus>()
++
++  const sessionID = () => {
++    const route = layout.route()
++    return route.type === "session" ? route.sessionId : undefined
++  }
++  const refresh = () => {
++    if (api) void api.status(sessionID()).then(setStatus).catch(() => setStatus(undefined))
++  }
++
++  onMount(() => {
++    if (!api) return
++    const off = api.onChanged(refresh)
++    onCleanup(off)
++  })
++  createEffect(on(sessionID, refresh))
++
++  const open = () => {
++    const module = settings.general.newLayoutDesigns()
++      ? import("@/components/settings-v2")
++      : import("@/components/dialog-settings")
++    void module.then((x) => dialog.show(() => <x.DialogSettings defaultValue="deepseek" />))
++  }
++
++  const text = () => {
++    const s = status()
++    if (!s) return ""
++    if (s.active === "session" && s.session) return `${s.session.label} (${s.session.fingerprint}) · session-only`
++    if (s.default) return `${s.default.label} (${s.default.fingerprint}) · default`
++    return "No API key"
++  }
++
++  return (
++    <Show when={api && status()}>
++      <button
++        type="button"
++        class="mr-2 flex h-6 max-w-[320px] shrink-0 items-center gap-1 truncate rounded-md border border-border-weak-base px-2 text-12-regular text-text-base hover:text-text-strong"
++        classList={{ "text-text-interactive-base": status()?.active === "session" }}
++        title={`DeepSeek API credential for this conversation. Model: ${status()?.model ?? ""}. Permissions: ${status()?.permissionMode ?? ""}. Click to manage.`}
++        onClick={open}
++        data-testid="dsa-key-badge"
++      >
++        <span class="text-text-weak">DeepSeek</span>
++        <span class="truncate">{text()}</span>
++      </button>
++    </Show>
++  )
++}
+diff --git a/packages/app/src/deepseek-agent/settings-panel.tsx b/packages/app/src/deepseek-agent/settings-panel.tsx
+new file mode 100644
+index 0000000..8592819
+--- /dev/null
++++ b/packages/app/src/deepseek-agent/settings-panel.tsx
+@@ -0,0 +1,277 @@
++// DeepSeek Agent: "DeepSeek API" settings panel (desktop only).
++// Every control here calls the real backend in the desktop main process; nothing is simulated.
++import { Button } from "@opencode-ai/ui/button"
++import { type Component, For, Show, createMemo, createSignal, onCleanup, onMount } from "solid-js"
++import { useLayout } from "@/context/layout"
++import { usePlatform } from "@/context/platform"
++import type { DsaResult, DsaSettingsInfo, DsaStatus } from "./types"
++
++type Form = "none" | "default" | "session"
++
++const inputClass =
++  "h-8 w-full rounded-md border border-border-weak-base bg-transparent px-2 text-14-regular text-text-strong outline-none focus:border-border-strong-base"
++
++export const DeepSeekAgentSettings: Component = () => {
++  const platform = usePlatform()
++  const layout = useLayout()
++  const api = platform.deepseekAgent
++  const [status, setStatus] = createSignal<DsaStatus>()
++  const [info, setInfo] = createSignal<DsaSettingsInfo>()
++  const [form, setForm] = createSignal<Form>("none")
++  const [key, setKey] = createSignal("")
++  const [label, setLabel] = createSignal("")
++  const [busy, setBusy] = createSignal(false)
++  const [result, setResult] = createSignal<DsaResult>()
++  const [doctor, setDoctor] = createSignal<string>()
++  const [restart, setRestart] = createSignal(false)
++
++  const sessionID = createMemo(() => {
++    const route = layout.route()
++    return route.type === "session" ? route.sessionId : undefined
++  })
++
++  const refresh = async () => {
++    if (!api) return
++    setStatus(await api.status(sessionID()))
++  }
++
++  onMount(() => {
++    if (!api) return
++    void refresh()
++    void api.settings().then(setInfo)
++    const off = api.onChanged(() => void refresh())
++    onCleanup(off)
++  })
++
++  const run = async (fn: () => Promise<DsaResult>) => {
++    setBusy(true)
++    setResult(undefined)
++    try {
++      const r = await fn()
++      setResult(r)
++      if (r.ok) {
++        setForm("none")
++        setKey("")
++        setLabel("")
++      }
++    } catch (e) {
++      setResult({ ok: false, message: String(e) })
++    } finally {
++      setBusy(false)
++      await refresh()
++    }
++  }
++
++  const openForm = (f: Form) => {
++    setResult(undefined)
++    setKey("")
++    setLabel(f === "default" ? "Personal API" : "Session key")
++    setForm(f)
++  }
++
++  const submit = () => {
++    const k = key().trim()
++    if (!k) return setResult({ ok: false, message: "Enter an API key." })
++    if (form() === "default") return run(() => api!.setDefault(k, label()))
++    const id = sessionID()
++    if (!id) return setResult({ ok: false, message: "Open a conversation first; a session-only key applies to one conversation." })
++    return run(() => api!.setSessionKey(id, k, label()))
++  }
++
++  const saveSetting = async (input: { model?: string; permissionMode?: string; trustProjectConfig?: boolean }) => {
++    setBusy(true)
++    const r = await api!.saveSettings(input)
++    setBusy(false)
++    setResult(r.ok ? { ok: true, message: "Saved. Restart the app to apply it to the agent engine." } : r)
++    if (r.ok) setRestart(true)
++    setInfo(await api!.settings())
++  }
++
++  return (
++    <div class="flex flex-col h-full overflow-y-auto no-scrollbar px-4 pb-10 sm:px-10 sm:pb-10">
++      <div class="flex flex-col gap-1 pt-6 pb-4 max-w-[720px]">
++        <h2 class="text-16-medium text-text-strong">DeepSeek API</h2>
++        <p class="text-12-regular text-text-weak">
++          The agent runs locally, but inference is remote: your prompts and the code context the agent reads are sent to
++          the official DeepSeek API (api.deepseek.com). The default key is stored in Windows Credential Manager and shared
++          with the <code>deepseek</code> terminal command. Session-only keys stay in memory and are never saved.
++        </p>
++      </div>
++      <Show when={api} fallback={<p class="text-14-regular text-text-weak">Available in the DeepSeek Agent desktop app only.</p>}>
++        <div class="flex flex-col gap-8 max-w-[720px]">
++          <section class="flex flex-col gap-2">
++            <h3 class="text-14-medium text-text-strong">Credentials</h3>
++            <div class="flex flex-col gap-1 text-14-regular">
++              <div>
++                <span class="text-text-weak">Current default API: </span>
++                <span class="text-text-strong" data-testid="dsa-default">
++                  {status()?.default ? `${status()!.default!.label} (${status()!.default!.fingerprint})` : "not configured"}
++                </span>
++              </div>
++              <div>
++                <span class="text-text-weak">This conversation uses: </span>
++                <span class="text-text-strong" data-testid="dsa-active">
++                  {!sessionID()
++                    ? "no conversation selected (new conversations use the default key)"
++                    : status()?.session
++                      ? `${status()!.session!.label} (${status()!.session!.fingerprint}) - session-only key`
++                      : status()?.default
++                        ? `${status()!.default!.label} (${status()!.default!.fingerprint}) - default key`
++                        : "no key - set a default or a session-only key"}
++                </span>
++              </div>
++              <Show when={status()?.defaultError}>
++                <div class="text-12-regular text-text-weak">Credential Manager: {status()!.defaultError}</div>
++              </Show>
++            </div>
++            <div class="flex flex-wrap gap-2 pt-1">
++              <Button
++                variant="secondary"
++                disabled={busy() || !sessionID() || !status()?.session}
++                onClick={() => run(() => api!.clearSessionKey(sessionID()!))}
++              >
++                Use Default API
++              </Button>
++              <Button variant="secondary" disabled={busy() || !sessionID()} onClick={() => openForm("session")}>
++                Use API for Current Session
++              </Button>
++              <Button variant="secondary" disabled={busy()} onClick={() => openForm("default")}>
++                Change Default API
++              </Button>
++              <Button variant="secondary" disabled={busy()} onClick={() => run(() => api!.test(sessionID()))}>
++                Test Connection
++              </Button>
++              <Button variant="ghost" disabled={busy() || !status()?.default} onClick={() => run(() => api!.removeDefault())}>
++                Remove Default API
++              </Button>
++            </div>
++
++            <Show when={form() !== "none"}>
++              <div class="flex flex-col gap-2 rounded-md border border-border-weak-base p-3 mt-1">
++                <div class="text-14-medium text-text-strong">
++                  {form() === "default" ? "New default API key" : "Session-only API key for this conversation"}
++                </div>
++                <input
++                  class={inputClass}
++                  type="password"
++                  autocomplete="off"
++                  spellcheck={false}
++                  placeholder="sk-..."
++                  value={key()}
++                  onInput={(e) => setKey(e.currentTarget.value)}
++                  data-testid="dsa-key-input"
++                />
++                <input
++                  class={inputClass}
++                  type="text"
++                  maxLength={60}
++                  placeholder="Label"
++                  value={label()}
++                  onInput={(e) => setLabel(e.currentTarget.value)}
++                />
++                <div class="text-12-regular text-text-weak">
++                  {form() === "default"
++                    ? "The key is validated with the official API before it replaces the current default. You will be asked to confirm."
++                    : "The key is validated, kept in memory only and used just for this conversation (and its subagents)."}
++                </div>
++                <div class="flex gap-2">
++                  <Button variant="primary" disabled={busy()} onClick={() => void submit()}>
++                    {busy() ? "Validating..." : form() === "default" ? "Validate and save" : "Validate and use"}
++                  </Button>
++                  <Button variant="ghost" disabled={busy()} onClick={() => setForm("none")}>
++                    Cancel
++                  </Button>
++                </div>
++              </div>
++            </Show>
++
++            <Show when={result()}>
++              <div
++                class="text-14-regular rounded-md border p-2"
++                classList={{ "border-border-weak-base text-text-strong": true }}
++                data-testid="dsa-result"
++              >
++                {result()!.ok ? "OK: " : "Error: "}
++                {result()!.message ?? (result()!.ok ? "Done." : "Failed.")}
++              </div>
++            </Show>
++          </section>
++
++          <section class="flex flex-col gap-2">
++            <h3 class="text-14-medium text-text-strong">Agent defaults</h3>
++            <label class="flex flex-col gap-1">
++              <span class="text-12-regular text-text-weak">Default model (you can also switch per prompt in the model picker)</span>
++              <select
++                class={inputClass}
++                disabled={busy()}
++                value={(info()?.settings?.model ?? "").replace(/^deepseek\//, "")}
++                onChange={(e) => void saveSetting({ model: e.currentTarget.value })}
++              >
++                <For each={info()?.models ?? []}>{(m) => <option value={m.id}>{`${m.title} - ${m.description}`}</option>}</For>
++              </select>
++            </label>
++            <label class="flex flex-col gap-1">
++              <span class="text-12-regular text-text-weak">
++                Permission mode (active now: {status()?.permissionMode ?? "?"})
++              </span>
++              <select
++                class={inputClass}
++                disabled={busy()}
++                value={info()?.settings?.permissionMode ?? "approval"}
++                onChange={(e) => void saveSetting({ permissionMode: e.currentTarget.value })}
++              >
++                <For each={info()?.permissionModes ?? []}>{(m) => <option value={m.id}>{m.title}</option>}</For>
++              </select>
++              <span class="text-12-regular text-text-weak">
++                {(info()?.permissionModes ?? []).find((m) => m.id === info()?.settings?.permissionMode)?.description}
++              </span>
++            </label>
++            <label class="flex items-center gap-2 text-14-regular text-text-strong">
++              <input
++                type="checkbox"
++                disabled={busy()}
++                checked={info()?.settings?.trustProjectConfig ?? false}
++                onChange={(e) => void saveSetting({ trustProjectConfig: e.currentTarget.checked })}
++              />
++              Load project-level OpenCode configuration and AGENTS.md (only for repositories you trust)
++            </label>
++            <Show when={restart()}>
++              <div>
++                <Button variant="primary" onClick={() => void api!.relaunch()}>
++                  Restart now (conversations are preserved)
++                </Button>
++              </div>
++            </Show>
++          </section>
++
++          <section class="flex flex-col gap-2">
++            <h3 class="text-14-medium text-text-strong">Diagnostics</h3>
++            <div class="text-12-regular text-text-weak">
++              DeepSeek Agent {status()?.agentVersion ?? "?"} - desktop app and engine: OpenCode {status()?.appVersion ?? "?"}{" "}
++              (patched)
++            </div>
++            <div>
++              <Button
++                variant="secondary"
++                disabled={busy()}
++                onClick={async () => {
++                  setBusy(true)
++                  const r = await api!.doctor()
++                  setDoctor(r.text ?? r.message ?? "")
++                  setBusy(false)
++                }}
++              >
++                Run diagnostics
++              </Button>
++            </div>
++            <Show when={doctor()}>
++              <pre class="text-12-regular text-text-base whitespace-pre-wrap rounded-md border border-border-weak-base p-2">
++                {doctor()}
++              </pre>
++            </Show>
++          </section>
++        </div>
++      </Show>
++    </div>
++  )
++}
+diff --git a/packages/app/src/deepseek-agent/types.ts b/packages/app/src/deepseek-agent/types.ts
+new file mode 100644
+index 0000000..cfdfca0
+--- /dev/null
++++ b/packages/app/src/deepseek-agent/types.ts
+@@ -0,0 +1,41 @@
++// DeepSeek Agent: API exposed by the desktop main process (see packages/desktop/src/main/deepseek-agent.ts).
++// Full API keys are only ever sent TO the main process; responses contain labels and masked fingerprints.
++export type DsaCredentialInfo = { label: string; fingerprint: string } | null
++
++export type DsaStatus = {
++  installed: boolean
++  default: DsaCredentialInfo
++  defaultError: string | null
++  session: DsaCredentialInfo
++  active: "session" | "default" | "none"
++  model: string
++  permissionMode: string
++  configuredPermissionMode: string
++  trustProjectConfig: boolean
++  appVersion: string
++  agentVersion: string | null
++}
++
++export type DsaResult = { ok: boolean; kind?: string; message?: string; [key: string]: unknown }
++
++export type DsaOption = { id: string; title: string; description: string }
++
++export type DsaSettingsInfo = DsaResult & {
++  settings?: { model: string; permissionMode: string; trustProjectConfig: boolean }
++  models?: DsaOption[]
++  permissionModes?: DsaOption[]
++}
++
++export type DeepSeekAgentApi = {
++  status(sessionID?: string): Promise<DsaStatus>
++  settings(): Promise<DsaSettingsInfo>
++  test(sessionID?: string): Promise<DsaResult>
++  setDefault(key: string, label: string): Promise<DsaResult>
++  removeDefault(): Promise<DsaResult>
++  setSessionKey(sessionID: string, key: string, label: string): Promise<DsaResult>
++  clearSessionKey(sessionID: string): Promise<DsaResult>
++  saveSettings(input: { model?: string; permissionMode?: string; trustProjectConfig?: boolean }): Promise<DsaResult>
++  doctor(): Promise<DsaResult & { text?: string }>
++  relaunch(): Promise<void>
++  onChanged(callback: () => void): () => void
++}
+diff --git a/packages/desktop/electron-builder.config.ts b/packages/desktop/electron-builder.config.ts
+index f7bf703..84fd46d 100644
+--- a/packages/desktop/electron-builder.config.ts
++++ b/packages/desktop/electron-builder.config.ts
+@@ -38,7 +38,7 @@ const channel = (() => {
+ const APP_IDS = {
+   dev: "ai.opencode.desktop.dev",
+   beta: "ai.opencode.desktop.beta",
+-  prod: "ai.opencode.desktop",
++  prod: "local.deepseekagent.desktop", // DeepSeek Agent
+ } as const
+ 
+ const getBase = (appId: string): Configuration => ({
+@@ -147,9 +147,11 @@ function getConfig() {
+       return {
+         ...base,
+         appId,
+-        productName: "OpenCode",
+-        protocols: { name: "OpenCode", schemes: ["opencode"] },
+-        publish: { provider: "github", owner: "anomalyco", repo: "opencode", channel: "latest" },
++        // DeepSeek Agent: own product name, no protocol registration, no upstream update feed.
++        productName: "DeepSeek Agent",
++        artifactName: "deepseek-agent-desktop-${os}-${arch}.${ext}",
++        protocols: [],
++        publish: null,
+         deb: { fpm: [metainfoFpm(appId), legacyDesktopEntryFpm] },
+         rpm: { packageName: "opencode", fpm: [metainfoFpm(appId), legacyDesktopEntryFpm] },
+       }
+diff --git a/packages/desktop/src/main/constants.ts b/packages/desktop/src/main/constants.ts
+index 258deb7..ab7de53 100644
+--- a/packages/desktop/src/main/constants.ts
++++ b/packages/desktop/src/main/constants.ts
+@@ -4,4 +4,6 @@ type Channel = "dev" | "beta" | "prod"
+ const raw = import.meta.env.OPENCODE_CHANNEL
+ export const CHANNEL: Channel = raw === "dev" || raw === "beta" || raw === "prod" ? raw : "dev"
+ 
+-export const UPDATER_ENABLED = app.isPackaged && CHANNEL !== "dev"
++// DeepSeek Agent: never self-update from the upstream OpenCode feed; updates go through
++// scripts\update.ps1 so that the pinned, tested engine version is preserved.
++export const UPDATER_ENABLED = false && app.isPackaged && CHANNEL !== "dev"
+diff --git a/packages/desktop/src/main/deepseek-agent.ts b/packages/desktop/src/main/deepseek-agent.ts
+new file mode 100644
+index 0000000..bcf540b
+--- /dev/null
++++ b/packages/desktop/src/main/deepseek-agent.ts
+@@ -0,0 +1,289 @@
++// DeepSeek Agent integration for the OpenCode desktop app (main process).
++//
++// * Locates the DeepSeek Agent installation and prepares the engine environment
++//   (shared config, permission mode, isolated data directory) BEFORE the sidecar starts.
++// * Manages credentials through launcher\credential-helper.ps1 (Windows Credential Manager).
++//   Keys are passed to the helper on STDIN, never as arguments, and never logged.
++// * Keeps the default key and session-only keys in memory and pushes them to the sidecar
++//   (where the deepseek-agent OpenCode plugin attaches them to requests). Session-only keys
++//   are never persisted.
++import { spawn } from "node:child_process"
++import { existsSync, mkdirSync, readFileSync, watch } from "node:fs"
++import { dirname, join, resolve } from "node:path"
++import { app, BrowserWindow, dialog, ipcMain } from "electron"
++
++type Credential = { key: string; label: string; mode: "default" | "session" }
++type Post = (message: unknown) => void
++type HelperResult = Record<string, any> & { ok: boolean }
++
++const state: {
++  root?: string
++  defaultCred?: Credential
++  defaultError?: string
++  sessions: Map<string, Credential>
++  post?: Post
++} = { sessions: new Map() }
++
++const SENSITIVE = /sk-[A-Za-z0-9_\-]{8,}/g
++const sanitize = (text: unknown) => String(text ?? "").replace(SENSITIVE, "sk-[REDACTED]")
++
++export function fingerprint(key: string) {
++  if (!key || key.length < 8) return "sk-********"
++  return `${key.slice(0, 3)}********${key.slice(-4)}`
++}
++
++function agentHome() {
++  return process.env.DEEPSEEK_AGENT_HOME || join(app.getPath("appData"), "DeepSeekAgent")
++}
++
++/** <root>\desktop\app\DeepSeek Agent.exe -> <root>; install.json written by the installer wins. */
++export function installRoot(): string | undefined {
++  if (state.root) return state.root
++  const candidates: string[] = []
++  try {
++    const marker = JSON.parse(readFileSync(join(agentHome(), "install.json"), "utf8"))
++    if (typeof marker.installRoot === "string") candidates.push(marker.installRoot)
++  } catch {}
++  candidates.push(resolve(dirname(app.getPath("exe")), "..", ".."))
++  for (const c of candidates) {
++    if (existsSync(join(c, "launcher", "credential-helper.ps1"))) return (state.root = c)
++  }
++  return undefined
++}
++
++function readJson(file: string): any {
++  try {
++    return JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, ""))
++  } catch {
++    return undefined
++  }
++}
++
++function settings() {
++  const s = readJson(join(agentHome(), "settings.json")) ?? {}
++  return {
++    model: typeof s.model === "string" ? s.model : "deepseek/deepseek-flash",
++    permissionMode: typeof s.permissionMode === "string" ? s.permissionMode : "approval",
++    trustProjectConfig: s.trustProjectConfig === true,
++  }
++}
++
++/** Must run before the sidecar is spawned (it inherits process.env). Contains no secrets. */
++export function applyAgentEnvironment() {
++  const root = installRoot()
++  const s = settings()
++  const config = join(agentHome(), "opencode.json")
++  if (existsSync(config)) process.env.OPENCODE_CONFIG = config
++  const modes = root ? readJson(join(root, "agent", "config", "permission-modes.json")) : undefined
++  const mode = modes?.modes?.[s.permissionMode] ? s.permissionMode : (modes?.default ?? "approval")
++  if (modes?.modes?.[mode]?.permission) process.env.OPENCODE_PERMISSION = JSON.stringify(modes.modes[mode].permission)
++  process.env.DEEPSEEK_AGENT_PERMISSION_MODE = mode
++  process.env.OPENCODE_DISABLE_AUTOUPDATE = "1"
++  process.env.OPENCODE_DISABLE_CLAUDE_CODE_SKILLS = "1"
++  process.env.OPENCODE_ENABLE_EXA = "1"
++  if (!s.trustProjectConfig) process.env.OPENCODE_DISABLE_PROJECT_CONFIG = "1"
++  else delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG
++  // Conversation history shared with the `deepseek` terminal command, separate from any
++  // other OpenCode installation on this machine.
++  if (!process.env.XDG_DATA_HOME && process.env.LOCALAPPDATA)
++    process.env.XDG_DATA_HOME = join(process.env.LOCALAPPDATA, "DeepSeekAgent", "data")
++  // Never let an inherited key variable reach the engine or its tools.
++  delete process.env.DEEPSEEK_API_KEY
++  delete process.env.DEEPSEEK_AGENT_KEY_HANDOFF
++}
++
++function helper(op: string, payload: Record<string, unknown> = {}): Promise<HelperResult> {
++  const root = installRoot()
++  if (!root) return Promise.resolve({ ok: false, kind: "not_installed", message: "DeepSeek Agent installation not found. Run scripts\\repair.ps1." })
++  const ps = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
++  const script = join(root, "launcher", "credential-helper.ps1")
++  return new Promise((done) => {
++    const child = spawn(ps, ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, op], {
++      windowsHide: true,
++      stdio: ["pipe", "pipe", "pipe"],
++      env: { ...process.env, DEEPSEEK_API_KEY: "" },
++    })
++    let out = ""
++    let err = ""
++    const timer = setTimeout(() => child.kill(), 60_000)
++    child.stdout.on("data", (d: Buffer) => (out += d.toString("utf8")))
++    child.stderr.on("data", (d: Buffer) => (err += d.toString("utf8")))
++    child.on("error", (e) => {
++      clearTimeout(timer)
++      done({ ok: false, kind: "error", message: sanitize(e.message) })
++    })
++    child.on("close", () => {
++      clearTimeout(timer)
++      try {
++        done(JSON.parse(out.trim()))
++      } catch {
++        done({ ok: false, kind: "error", message: sanitize(err || out || "credential helper failed") })
++      }
++    })
++    child.stdin.end(JSON.stringify(payload))
++  })
++}
++
++function sync() {
++  state.post?.({
++    type: "dsa-credentials",
++    process: state.defaultCred ?? null,
++    sessions: [...state.sessions].map(([id, c]) => ({ id, key: c.key, label: c.label })),
++  })
++}
++
++/** Called with the sidecar's postMessage as soon as it is forked (before "start"). */
++export function attachSidecar(post: Post) {
++  state.post = post
++  sync()
++}
++
++export async function loadDefaultCredential() {
++  const r = await helper("get")
++  if (r.ok && r.found && typeof r.key === "string") {
++    state.defaultCred = { key: r.key, label: String(r.label || "Default API"), mode: "default" }
++    state.defaultError = undefined
++  } else {
++    state.defaultCred = undefined
++    state.defaultError = r.ok ? undefined : sanitize(r.message)
++  }
++  sync()
++}
++
++function describe(c?: Credential) {
++  return c ? { label: c.label, fingerprint: fingerprint(c.key) } : null
++}
++
++function broadcast() {
++  for (const w of BrowserWindow.getAllWindows()) w.webContents.send("dsa-changed")
++}
++
++async function confirm(message: string, detail: string, ok: string) {
++  const win = BrowserWindow.getFocusedWindow()
++  const opts = { type: "question" as const, buttons: [ok, "Cancel"], defaultId: 1, cancelId: 1, message, detail }
++  const r = win ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts)
++  return r.response === 0
++}
++
++function cleanLabel(label: unknown, fallback: string) {
++  const l = String(label ?? "").replace(/[\r\n\t]/g, " ").trim().slice(0, 60)
++  return l || fallback
++}
++
++/**
++ * The terminal (`deepseek --set-default`) writes a non-secret marker file whenever the default
++ * key changes; reload it so new requests from default-key conversations use the new default.
++ */
++export function watchDefaultCredential() {
++  const dir = agentHome()
++  try {
++    mkdirSync(dir, { recursive: true })
++    let timer: NodeJS.Timeout | undefined
++    const watcher = watch(dir, (_event, file) => {
++      if (file !== "credential-changed.json") return
++      clearTimeout(timer)
++      timer = setTimeout(() => void loadDefaultCredential().then(broadcast), 300)
++    })
++    app.once("will-quit", () => watcher.close())
++  } catch {}
++}
++
++export function registerDeepSeekAgentIpc(relaunch: () => void) {
++  watchDefaultCredential()
++  ipcMain.handle("dsa:status", async (_e, sessionID?: string) => {
++    const s = settings()
++    const session = sessionID ? state.sessions.get(sessionID) : undefined
++    return {
++      installed: Boolean(installRoot()),
++      default: describe(state.defaultCred),
++      defaultError: state.defaultError ?? null,
++      session: describe(session),
++      active: session ? "session" : state.defaultCred ? "default" : "none",
++      model: s.model,
++      permissionMode: process.env.DEEPSEEK_AGENT_PERMISSION_MODE ?? s.permissionMode,
++      configuredPermissionMode: s.permissionMode,
++      trustProjectConfig: s.trustProjectConfig,
++      appVersion: app.getVersion(),
++      agentVersion: installRoot() ? (readFileSync(join(installRoot()!, "VERSION"), "utf8").trim() || null) : null,
++    }
++  })
++
++  ipcMain.handle("dsa:settings", async () => helper("settings-get"))
++
++  ipcMain.handle("dsa:test", async (_e, input: { sessionID?: string }) => {
++    const session = input?.sessionID ? state.sessions.get(input.sessionID) : undefined
++    const key = session?.key ?? state.defaultCred?.key
++    if (!key) return { ok: false, kind: "missing_key", message: "No API key is configured for this session." }
++    return helper("test", { key, model: settings().model })
++  })
++
++  ipcMain.handle("dsa:set-default", async (_e, input: { key: string; label?: string }) => {
++    const key = String(input?.key ?? "").trim()
++    const label = cleanLabel(input?.label, "Personal API")
++    const current = state.defaultCred ? `${state.defaultCred.label} (${fingerprint(state.defaultCred.key)})` : "none"
++    const test = await helper("test", { key, model: settings().model })
++    if (!test.ok) return { ...test, message: `Validation failed - the default key was NOT changed. ${test.message ?? ""}` }
++    const ok = await confirm(
++      "Replace the default DeepSeek API key?",
++      `Current default: ${current}\nNew default: ${label} (${fingerprint(key)})\n\nNew terminal and desktop sessions will use the new key. Session-only keys stay unchanged.`,
++      "Replace default",
++    )
++    if (!ok) return { ok: false, kind: "cancelled", message: "Cancelled. The default key was not changed." }
++    const r = await helper("set", { key, label, model: settings().model })
++    if (r.ok) {
++      state.defaultCred = { key, label, mode: "default" }
++      state.defaultError = undefined
++      sync()
++      broadcast()
++    }
++    return { ok: r.ok, kind: r.kind, message: r.message, default: r.default ?? null }
++  })
++
++  ipcMain.handle("dsa:remove-default", async () => {
++    if (!state.defaultCred) return { ok: false, kind: "missing_key", message: "No default API key is configured." }
++    const ok = await confirm(
++      "Remove the default DeepSeek API key?",
++      `${state.defaultCred.label} (${fingerprint(state.defaultCred.key)}) will be deleted from Windows Credential Manager.\nOther credentials are not touched. Sessions without a session-only key will stop working until a new default is set.`,
++      "Remove",
++    )
++    if (!ok) return { ok: false, kind: "cancelled", message: "Cancelled." }
++    const r = await helper("remove")
++    if (r.ok) {
++      state.defaultCred = undefined
++      sync()
++      broadcast()
++    }
++    return r
++  })
++
++  ipcMain.handle("dsa:set-session-key", async (_e, input: { sessionID: string; key: string; label?: string }) => {
++    const sessionID = String(input?.sessionID ?? "")
++    if (!/^ses_[A-Za-z0-9]+$/.test(sessionID)) return { ok: false, kind: "error", message: "Open a conversation first." }
++    const key = String(input?.key ?? "").trim()
++    const test = await helper("test", { key, model: settings().model })
++    if (!test.ok) return { ...test, message: `Validation failed - the session key was not applied. ${test.message ?? ""}` }
++    state.sessions.set(sessionID, { key, label: cleanLabel(input?.label, "Session key"), mode: "session" })
++    sync()
++    broadcast()
++    return { ok: true, kind: "ok", message: test.message, session: describe(state.sessions.get(sessionID)) }
++  })
++
++  ipcMain.handle("dsa:clear-session-key", async (_e, sessionID: string) => {
++    state.sessions.delete(String(sessionID ?? ""))
++    sync()
++    broadcast()
++    return { ok: true }
++  })
++
++  ipcMain.handle("dsa:save-settings", async (_e, input: Record<string, unknown>) => {
++    const r = await helper("settings-set", input ?? {})
++    if (r.ok) broadcast()
++    return { ...r, restartRequired: true }
++  })
++
++  ipcMain.handle("dsa:doctor", async () => helper("doctor"))
++
++  ipcMain.handle("dsa:relaunch", async () => {
++    relaunch()
++  })
++}
+diff --git a/packages/desktop/src/main/index.ts b/packages/desktop/src/main/index.ts
+index 570b1cc..cb84b84 100644
+--- a/packages/desktop/src/main/index.ts
++++ b/packages/desktop/src/main/index.ts
+@@ -46,6 +46,12 @@ import { createWslServersController } from "./wsl/servers"
+ import { registerWslIpcHandlers } from "./wsl/ipc"
+ import { spawnWslSidecar } from "./wsl/sidecar"
+ import { migrate } from "./migrate"
++import {
++  applyAgentEnvironment,
++  attachSidecar,
++  loadDefaultCredential,
++  registerDeepSeekAgentIpc,
++} from "./deepseek-agent"
+ import { cleanupStoreFiles } from "./store-cleanup"
+ import { startBackgroundCli } from "./background-cli"
+ import { setNativeTranslations } from "./native-translations"
+@@ -53,12 +59,12 @@ import { setNativeTranslations } from "./native-translations"
+ const APP_NAMES: Record<string, string> = {
+   dev: "OpenCode Dev",
+   beta: "OpenCode Beta",
+-  prod: "OpenCode",
++  prod: "DeepSeek Agent",
+ }
+ const APP_IDS: Record<string, string> = {
+   dev: "ai.opencode.desktop.dev",
+   beta: "ai.opencode.desktop.beta",
+-  prod: "ai.opencode.desktop",
++  prod: "local.deepseekagent.desktop",
+ }
+ const TEST_ONBOARDING = process.env.OPENCODE_TEST_ONBOARDING === "1"
+ const SIDECAR_VERSION = process.env.OPENCODE_SIDECAR_V2 === "1" ? "v2" : "v1"
+@@ -203,6 +209,8 @@ const main = Effect.gen(function* () {
+   }
+ 
+   const shellEnv = preferAppEnv(app.getPath("userData"))
++  // DeepSeek Agent: shared engine config, permission mode and history location (no secrets).
++  applyAgentEnvironment()
+ 
+   app.on("second-instance", (_event: Event, argv: string[]) => {
+     const urls = argv.filter((arg: string) => arg.startsWith("opencode://"))
+@@ -280,7 +288,7 @@ const main = Effect.gen(function* () {
+       }),
+     ),
+   )
+-  app.setAsDefaultProtocolClient("opencode")
++  // DeepSeek Agent: do not take over the opencode:// protocol from an official OpenCode install.
+   registerRendererProtocol()
+   setDockIcon()
+   const updater = setupAutoUpdater(stopSidecars)
+@@ -306,6 +314,7 @@ const main = Effect.gen(function* () {
+     checkForUpdates: () => void showUpdater(),
+     relaunch,
+   }
++  registerDeepSeekAgentIpc(relaunch)
+   registerIpcHandlers({
+     killSidecar: () => killSidecar(),
+     relaunch,
+@@ -401,9 +410,12 @@ const main = Effect.gen(function* () {
+     const password = randomUUID()
+ 
+     logger.log("spawning sidecar", { url })
++    // DeepSeek Agent: read the default key from Windows Credential Manager (memory only).
++    yield* Effect.promise(() => loadDefaultCredential().catch((e) => logger.error("default credential load failed", String(e))))
+     const { listener, health } = yield* Effect.promise(() =>
+       spawnLocalServer(hostname, port, password, {
+         userDataPath: app.getPath("userData"),
++        onChild: attachSidecar,
+         onStdout: (message) => writeLog("server", "stdout", { message }),
+         onStderr: (message) => writeLog("server", "stderr", { message }, "warn"),
+         onExit: (code) => writeLog("utility", "sidecar exited", { code }, "warn"),
+diff --git a/packages/desktop/src/main/logging.ts b/packages/desktop/src/main/logging.ts
+index b8fc260..1ddf767 100644
+--- a/packages/desktop/src/main/logging.ts
++++ b/packages/desktop/src/main/logging.ts
+@@ -37,8 +37,10 @@ export function initCrashReporter() {
+   const dir = join(app.getPath("userData"), "Crashpad")
+   mkdirSync(dir, { recursive: true })
+   app.setPath("crashDumps", dir)
+-  crashReporter.start({ uploadToServer: false, compress: true })
+-  write("crash", "crash reporter started", { path: dir })
++  // DeepSeek Agent: crash dumps contain process memory (which can include API keys), so the
++  // crash reporter is not started. Crashes are still recorded in the text logs.
++  void crashReporter
++  write("crash", "crash reporter disabled (DeepSeek Agent: dumps could contain secrets)", { path: dir })
+ }
+ 
+ export async function startNetLog() {
+diff --git a/packages/desktop/src/main/server.ts b/packages/desktop/src/main/server.ts
+index ae1a98e..f761a56 100644
+--- a/packages/desktop/src/main/server.ts
++++ b/packages/desktop/src/main/server.ts
+@@ -25,6 +25,8 @@ type SpawnLocalServerOptions = {
+   onStdout?: (message: string) => void
+   onStderr?: (message: string) => void
+   onExit?: (code: number) => void
++  // DeepSeek Agent: receives a channel to the sidecar before the "start" message is sent.
++  onChild?: (post: (message: unknown) => void) => void
+ }
+ 
+ export function getDefaultServerUrl(): string | null {
+@@ -84,6 +86,10 @@ export async function spawnLocalServer(
+   })
+   child.on("error", (error) => options.onStderr?.(`utility process error: ${serializeError(error).message}`))
+ 
++  options.onChild?.((message) => {
++    if (!exited) child.postMessage(message)
++  })
++
+   child.stdout?.on("data", (chunk: Buffer) => options.onStdout?.(chunk.toString("utf8").trimEnd()))
+   child.stderr?.on("data", (chunk: Buffer) => options.onStderr?.(chunk.toString("utf8").trimEnd()))
+ 
+diff --git a/packages/desktop/src/main/sidecar.ts b/packages/desktop/src/main/sidecar.ts
+index 246871f..db33728 100644
+--- a/packages/desktop/src/main/sidecar.ts
++++ b/packages/desktop/src/main/sidecar.ts
+@@ -39,6 +39,7 @@ const parentPort = getParentPort()
+ let listener: Listener | undefined
+ 
+ parentPort.on("message", (event) => {
++  if (applyDeepSeekAgentCredentials(event.data)) return
+   const command = parseCommand(event.data)
+   if (!command) return
+   if (command.type === "stop") {
+@@ -48,6 +49,31 @@ parentPort.on("message", (event) => {
+   void start(command)
+ })
+ 
++// DeepSeek Agent: credentials pushed by the main process are kept only in this process's
++// memory, in the registry read by the deepseek-agent OpenCode plugin (same JS realm).
++function applyDeepSeekAgentCredentials(value: unknown) {
++  if (!value || typeof value !== "object" || (value as { type?: unknown }).type !== "dsa-credentials") return false
++  const message = value as {
++    process?: { key?: unknown; label?: unknown } | null
++    sessions?: Array<{ id?: unknown; key?: unknown; label?: unknown }>
++  }
++  const symbol = Symbol.for("deepseek-agent.credentials.v1")
++  const root = globalThis as unknown as Record<symbol, any>
++  root[symbol] ??= { process: undefined, sessions: new Map(), parents: new Map() }
++  const registry = root[symbol]
++  const cred = message.process
++  registry.process =
++    cred && typeof cred.key === "string" && cred.key
++      ? { key: cred.key, label: String(cred.label ?? "Default API"), mode: "default" }
++      : undefined
++  registry.sessions = new Map(
++    (message.sessions ?? [])
++      .filter((s) => typeof s.id === "string" && typeof s.key === "string" && s.key)
++      .map((s) => [s.id as string, { key: s.key as string, label: String(s.label ?? "Session key"), mode: "session" }]),
++  )
++  return true
++}
++
+ async function start(command: StartCommand) {
+   try {
+     prepareSidecarEnv(command.password, command.userDataPath)
+diff --git a/packages/desktop/src/preload/index.ts b/packages/desktop/src/preload/index.ts
+index bb65171..8d7b3c0 100644
+--- a/packages/desktop/src/preload/index.ts
++++ b/packages/desktop/src/preload/index.ts
+@@ -158,6 +158,23 @@ const api: ElectronAPI = {
+   runDesktopMenuAction: (action) => ipcRenderer.invoke("run-desktop-menu-action", action),
+   setBackgroundColor: (color: string) => ipcRenderer.invoke("set-background-color", color),
+   exportDebugLogs: () => ipcRenderer.invoke("export-debug-logs"),
++  deepseekAgent: {
++    status: (sessionID) => ipcRenderer.invoke("dsa:status", sessionID),
++    settings: () => ipcRenderer.invoke("dsa:settings"),
++    test: (sessionID) => ipcRenderer.invoke("dsa:test", { sessionID }),
++    setDefault: (key, label) => ipcRenderer.invoke("dsa:set-default", { key, label }),
++    removeDefault: () => ipcRenderer.invoke("dsa:remove-default"),
++    setSessionKey: (sessionID, key, label) => ipcRenderer.invoke("dsa:set-session-key", { sessionID, key, label }),
++    clearSessionKey: (sessionID) => ipcRenderer.invoke("dsa:clear-session-key", sessionID),
++    saveSettings: (input) => ipcRenderer.invoke("dsa:save-settings", input),
++    doctor: () => ipcRenderer.invoke("dsa:doctor"),
++    relaunch: () => ipcRenderer.invoke("dsa:relaunch"),
++    onChanged: (callback) => {
++      const handler = () => callback()
++      ipcRenderer.on("dsa-changed", handler)
++      return () => ipcRenderer.removeListener("dsa-changed", handler)
++    },
++  },
+   setForceFocus: (enabled) => ipcRenderer.invoke("set-force-focus", enabled),
+   recordFatalRendererError: (error) => ipcRenderer.invoke("record-fatal-renderer-error", error),
+   setNativeTranslations: (bundle) => ipcRenderer.invoke("set-native-translations", bundle),
+diff --git a/packages/desktop/src/preload/types.ts b/packages/desktop/src/preload/types.ts
+index ce8fed3..d65957f 100644
+--- a/packages/desktop/src/preload/types.ts
++++ b/packages/desktop/src/preload/types.ts
+@@ -116,6 +116,7 @@ export type ElectronAPI = {
+   runDesktopMenuAction: (action: DesktopMenuAction) => Promise<void>
+   setBackgroundColor: (color: string) => Promise<void>
+   exportDebugLogs: () => Promise<string>
++  deepseekAgent: import("@opencode-ai/app/deepseek-agent/types").DeepSeekAgentApi
+   setForceFocus: (enabled: boolean) => Promise<void>
+   recordFatalRendererError: (error: FatalRendererError) => Promise<void>
+   setNativeTranslations: (bundle: DesktopNativeBundle) => Promise<void>
+diff --git a/packages/desktop/src/renderer/index.tsx b/packages/desktop/src/renderer/index.tsx
+index 68c22df..1cfe316 100644
+--- a/packages/desktop/src/renderer/index.tsx
++++ b/packages/desktop/src/renderer/index.tsx
+@@ -249,6 +249,7 @@ const createPlatform = (windowState: DesktopWindowState): Platform => {
+     },
+ 
+     exportDebugLogs: () => window.api.exportDebugLogs(),
++    deepseekAgent: window.api.deepseekAgent,
+ 
+     setForceFocus: (enabled) => window.api.setForceFocus(enabled),
+ 

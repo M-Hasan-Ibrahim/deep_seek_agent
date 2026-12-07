@@ -1,0 +1,16 @@
+# Build/runtime artifacts (recreated by scripts/install.ps1)
+.tools/
+bin/
+agent/node_modules/
+desktop/build/
+desktop/app/
+launcher/shim/target/
+
+# Local test output and editor settings
+tests/last-results.json
+.vscode/
+*.log
+
+# Never commit secrets
+.env
+*.env

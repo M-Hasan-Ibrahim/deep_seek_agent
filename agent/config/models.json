@@ -1,0 +1,16 @@
+{
+  "$comment": "DeepSeek models offered by DeepSeek Agent. Verified against https://api-docs.deepseek.com on 2026-12-07 and against the model catalog of the pinned OpenCode engine. Both models support tool calling (also in thinking mode) and a 1M-token context.",
+  "default": "deepseek-flash",
+  "models": [
+    {
+      "id": "deepseek-flash",
+      "title": "DeepSeek V4.1 Flash",
+      "description": "Recommended default. Fast and low cost, tool calling, 1M context, image input."
+    },
+    {
+      "id": "deepseek-v4-pro",
+      "title": "DeepSeek V4 Pro",
+      "description": "Stronger reasoning for hard tasks. About 3-4x the price of Flash, lower concurrency limit, text input only."
+    }
+  ]
+}

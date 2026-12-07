@@ -1,0 +1,26 @@
+{
+  "$comment": "Pinned versions for DeepSeek Agent. Change only via scripts/update.ps1 after running the test suite.",
+  "deepseekAgent": "1.0.0",
+  "opencode": {
+    "repository": "https://github.com/anomalyco/opencode",
+    "npmPackage": "opencode-ai",
+    "cliVersion": "1.19.6",
+    "desktopSourceTag": "v1.19.6",
+    "pluginApi": "@opencode-ai/plugin 1.19.6 (hooks used: chat.headers, shell.env, tool.execute.after, event)"
+  },
+  "build": {
+    "bun": "1.4.4",
+    "electron": "42.3.3",
+    "rustShim": "stable (rustc 1.99.1 used for the release build)"
+  },
+  "runtime": {
+    "node": ">=20 (found 24.13.1)",
+    "windowsPowerShell": "5.1",
+    "git": "any (found 2.49.0)"
+  },
+  "deepseek": {
+    "baseUrl": "https://api.deepseek.com",
+    "models": ["deepseek-flash", "deepseek-v4-pro"],
+    "verifiedOn": "2026-12-07"
+  }
+}

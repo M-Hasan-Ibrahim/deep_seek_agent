@@ -1,0 +1,18 @@
+[package]
+name = "deepseek-shim"
+version = "1.0.0"
+edition = "2021"
+description = "Command shim for DeepSeek Agent: runs launcher/deepseek.ps1 with Windows PowerShell"
+publish = false
+
+[[bin]]
+name = "deepseek"
+path = "src/main.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = "z"
+lto = true
+strip = true
+panic = "abort"
