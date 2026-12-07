@@ -37,8 +37,9 @@ async function test(group, name, fn) {
     results.push({ group, name, result: "PASS", detail: "", ms: Date.now() - t })
     console.log(`PASS [${group}] ${name}`)
   } catch (e) {
-    results.push({ group, name, result: "FAIL", detail: String(e?.message ?? e), ms: Date.now() - t })
-    console.log(`FAIL [${group}] ${name}: ${e?.message ?? e}`)
+    const detail = String(e?.message ?? e) + (e?.cause ? ` (cause: ${e.cause?.code ?? ""} ${e.cause?.message ?? e.cause})` : "")
+    results.push({ group, name, result: "FAIL", detail, ms: Date.now() - t })
+    console.log(`FAIL [${group}] ${name}: ${detail}`)
   }
 }
 
@@ -136,6 +137,7 @@ async function newSession(title) {
   return r.json.id
 }
 
+const replied = new Set()
 /** Sends a prompt and approves permission requests of this session while it runs. */
 async function prompt(sessionID, text, { approve = true } = {}) {
   let done = false
@@ -145,7 +147,9 @@ async function prompt(sessionID, text, { approve = true } = {}) {
       if (!approve) continue
       const p = await api("GET", "/permission").catch(() => undefined)
       for (const req of Array.isArray(p?.json) ? p.json : []) {
-        if (req.sessionID === sessionID || req.sessionID?.startsWith("ses_")) await api("POST", `/permission/${req.id}/reply`, { reply: "once" })
+        if (req.sessionID !== sessionID || replied.has(req.id)) continue
+        replied.add(req.id)
+        await api("POST", `/permission/${req.id}/reply`, { reply: "once" }).catch(() => replied.delete(req.id))
       }
     }
   })()

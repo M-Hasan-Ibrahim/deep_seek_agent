@@ -1,6 +1,7 @@
 {
   "name": "deepseek-agent-engine",
   "private": true,
+  "type": "module",
   "description": "Pinned OpenCode engine used by DeepSeek Agent (terminal). Do not upgrade without running tests (scripts/update.ps1).",
   "dependencies": {
     "opencode-ai": "1.19.6"

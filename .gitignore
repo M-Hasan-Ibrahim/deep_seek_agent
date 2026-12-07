@@ -14,3 +14,4 @@ tests/last-results.json
 # Never commit secrets
 .env
 *.env
+tests/last-install-results.json
