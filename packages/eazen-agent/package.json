@@ -45,13 +45,14 @@
   ],
   "author": "M-Hasan-Ibrahim",
   "license": "MIT",
-  "homepage": "https://github.com/M-Hasan-Ibrahim/eazen-agent#readme",
+  "homepage": "https://github.com/M-Hasan-Ibrahim/deep_seek_agent/tree/main/packages/eazen-agent#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/M-Hasan-Ibrahim/eazen-agent.git"
+    "url": "git+https://github.com/M-Hasan-Ibrahim/deep_seek_agent.git",
+    "directory": "packages/eazen-agent"
   },
   "bugs": {
-    "url": "https://github.com/M-Hasan-Ibrahim/eazen-agent/issues"
+    "url": "https://github.com/M-Hasan-Ibrahim/deep_seek_agent/issues"
   },
   "publishConfig": {
     "access": "public"

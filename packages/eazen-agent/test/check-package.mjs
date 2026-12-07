@@ -30,7 +30,6 @@ const forbidden = [
   [/@gmail\.com|@proxima/i, "personal e-mail"],
   [/[A-Z]:\\\\(Users|DeepSeekAgent)|\/c\/Users\/|\/home\/[a-z]+\/(?!\.npm-global|project|user)/i, "machine-specific path"],
   [/powershell\.exe|\.ps1\b|Credential Manager/, "Windows-only component"],
-  [/deep_seek_agent/, "private repository name"],
 ]
 const textExt = /\.(js|json|md|bash)$|(^|\/)(LICENSE|_eazen-agent)$/
 for (const f of files) {

@@ -172,6 +172,10 @@ eazen-agent --api-key-file /run/secrets/deepseek --run "…"       # file should
 secret-manager-cli get deepseek | eazen-agent --api-key-stdin --run "…"
 ```
 
+`--api-key-file` and `--api-key-stdin` are preferred: a value passed through an environment
+variable stays readable in that process's `/proc/<pid>/environ` (by your user and root) for as
+long as the launcher runs. The engine and the agent's commands never receive it either way.
+
 Without a terminal, Eazen Agent never waits for input: if it needs input, it exits with an
 error. `--run` declines all approval prompts automatically.
 
@@ -296,5 +300,5 @@ secret-tool clear service eazen-agent account default    # only if a keyring was
 - **Eazen Agent:** MIT License; see [LICENSE](LICENSE).
 - **OpenCode engine:** MIT License © opencode.
 - **Third-party notices:** see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-- **Bugs and security reports:** https://github.com/M-Hasan-Ibrahim/eazen-agent/issues. Never post
+- **Bugs and security reports:** https://github.com/M-Hasan-Ibrahim/deep_seek_agent/issues. Never post
   API keys in issues.

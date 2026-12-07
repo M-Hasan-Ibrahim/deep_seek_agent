@@ -206,7 +206,7 @@ function createWatchdog(rootPid) {
       for (const st of descendantsOf(rootPid)) seen.set(st.pid, st)
     } catch {}
   }
-  const timer = setInterval(scan, 500)
+  const timer = setInterval(scan, 250)
   timer.unref()
   scan()
   return {

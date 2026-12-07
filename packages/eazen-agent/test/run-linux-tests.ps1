@@ -60,9 +60,9 @@ foreach ($d in $Distros) {
     $digest = (Invoke-Native docker @('image', 'inspect', $img.base, '--format', '{{index .RepoDigests 0}}') | Select-Object -First 1)
     $os = (Invoke-Native docker @('run', '--rm', '--platform', $img.platform, $tag, 'sh', '-c', '. /etc/os-release; echo $PRETTY_NAME; uname -m; node --version') ) -join ' | '
     Write-Host "    $os  [$digest]"
-    # Kali runs with an empty npm cache (cold download path); other distros share a download cache
-    # volume (installs still go into fresh, empty prefixes).
-    $cache = if ($d -like 'kali*') { @() } else { @('-v', 'eazen-agent-npm-cache:/home/tester/.npm') }
+    # Each distribution has its own npm download cache volume (owned by its test user); the first run
+    # is a cold download. Installs always go into fresh, empty prefixes.
+    $cache = @('-v', "eazen-agent-npm-cache-${d}:/home/tester/.npm")
     $baseMounts = @('-v', "${PackDir}:/work/pkg:ro")
     $mounts = $cache + @('-v', "${PackDir}:/work/pkg:ro", '-v', "$(Join-Path $Repo 'tests\mock'):/work/mock:ro", '-v', "$(Join-Path $PSScriptRoot 'linux'):/work/test:ro", '-v', "${Out}:/work/out")
     $rc = Invoke-Native docker (@('run', '--rm', '--platform', $img.platform, '-e', "DISTRO=$d") + $mounts + @($tag, 'node', '/work/test/e2e.mjs'))

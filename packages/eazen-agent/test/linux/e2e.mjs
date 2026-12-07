@@ -251,7 +251,9 @@ await test("W", "credentials are not in the engine's environment, command line o
   const child = spawn(BIN, ["--mode", "trusted", "--run", "[[scenario:envleak]][[tag:L-env]] go"], { cwd: WS, env: { ...baseEnv, EAZEN_AGENT_API_KEY: K.KA, DEEPSEEK_API_KEY: K.KB }, stdio: "ignore" })
   let checked = false
   await waitFor(() => {
-    for (const p of findProc(/L-env/)) {
+    // Only the ENGINE is checked: the launcher's own initial environment necessarily contains a
+    // key that the user passed through EAZEN_AGENT_API_KEY (documented; prefer --api-key-file).
+    for (const p of findProc(/opencode-linux.*L-env/)) {
       try {
         const environ = fs.readFileSync(`/proc/${p.pid}/environ`, "utf8")
         assert(!environ.includes(K.KA) && !environ.includes(K.KB), `key found in /proc/${p.pid}/environ (${p.cmd.slice(0, 60)})`)
@@ -350,6 +352,7 @@ await test("Q", "SIGTERM: launcher forwards, engine stops, no child processes re
 
 await test("Q", "engine killed with SIGKILL: the launcher's watchdog removes orphaned commands", async () => {
   const { exited } = await slowRun("L-kill")
+  await sleep(1000) // the watchdog records new commands every 250 ms (best effort)
   const engine = findProc(/opencode.*L-kill/).find((p) => !p.cmd.includes("node "))
   assert(engine, "engine process not found")
   process.kill(engine.pid, "SIGKILL")

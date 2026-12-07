@@ -1,6 +1,6 @@
 name: Release (npm)
 
-# Publishes eazen-agent to npm when a version tag (v1.2.3) is pushed to the PUBLIC repository.
+# Publishes eazen-agent to npm when a version tag (v1.2.3) is pushed to the public repository.
 # - Never runs for pull requests (tag pushes only) and never from forks or other repositories.
 # - Uses npm trusted publishing (OIDC): no long-lived npm token is stored in GitHub.
 # - Publishes with provenance; requires approval through the "npm-publish" environment.
@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   verify:
-    if: github.repository == 'M-Hasan-Ibrahim/eazen-agent'
+    if: github.repository == 'M-Hasan-Ibrahim/deep_seek_agent'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -39,7 +39,7 @@ jobs:
 
   publish:
     needs: verify
-    if: github.repository == 'M-Hasan-Ibrahim/eazen-agent'
+    if: github.repository == 'M-Hasan-Ibrahim/deep_seek_agent'
     runs-on: ubuntu-24.04
     environment: npm-publish
     permissions:
@@ -59,7 +59,7 @@ jobs:
 
   github-release:
     needs: publish
-    if: github.repository == 'M-Hasan-Ibrahim/eazen-agent'
+    if: github.repository == 'M-Hasan-Ibrahim/deep_seek_agent'
     runs-on: ubuntu-24.04
     permissions:
       contents: write # create the GitHub release
