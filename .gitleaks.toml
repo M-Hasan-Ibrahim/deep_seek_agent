@@ -1,0 +1,7 @@
+# gitleaks configuration: default rules plus an allowlist for the deliberately fake test keys.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Fake API keys used by the mocked test suites (never valid DeepSeek keys)"
+regexes = ['''sk-mock-[A-Za-z0-9-]+''', '''sk-mock''', '''dsa-placeholder-key-managed-by-deepseek-agent-plugin''']

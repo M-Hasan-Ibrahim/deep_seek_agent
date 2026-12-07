@@ -1,0 +1,29 @@
+#compdef eazen-agent
+# zsh completion for eazen-agent
+# Install: mkdir -p ~/.zfunc && eazen-agent --completions zsh > ~/.zfunc/_eazen-agent
+#          then add  fpath=(~/.zfunc $fpath); autoload -Uz compinit; compinit  to ~/.zshrc
+_arguments -s \
+  '--default[start with the default API key]' \
+  '--temporary[use a session-only API key]' \
+  '--set-default[save a new default API key]' \
+  '--remove-default[delete the saved default API key]' \
+  '--store[credential store]:store:(auto secret-service vault)' \
+  '--label[label for a temporary key]:label:' \
+  '(-m --model)'{-m,--model}'[model]:model:(deepseek-flash deepseek-v4-pro)' \
+  '--plan[read-only / planning mode]' \
+  '--mode[permission mode]:mode:(readonly approval trusted)' \
+  '--trusted[trusted workspace mode]' \
+  '(-c --continue)'{-c,--continue}'[continue the last conversation]' \
+  '(-s --session)'{-s,--session}'[resume a conversation]:session id:' \
+  '--run[run one task non-interactively]:task:' \
+  '--api-key-file[read the key from a file]:file:_files' \
+  '--api-key-stdin[read the key from standard input]' \
+  '--list-models[show the available models]' \
+  '--doctor[diagnostics]' \
+  '--completions[print a completion script]:shell:(bash zsh)' \
+  '--purge-data[delete Eazen Agent data]' \
+  '--allow-root[allow running as root]' \
+  '--no-color[plain output]' \
+  '(-v --version)'{-v,--version}'[show versions]' \
+  '(-h --help)'{-h,--help}'[show help]' \
+  '*:directory:_files -/'

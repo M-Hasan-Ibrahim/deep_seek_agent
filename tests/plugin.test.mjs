@@ -9,6 +9,8 @@ import {
   REGISTRY_SYMBOL,
   DeepSeekAgentPlugin,
   consumeHandoff,
+  ENV_KEY_FD,
+  parseRestoreEnv,
   fingerprint,
   isAllowedBaseURL,
   redact,
@@ -154,4 +156,27 @@ test("non-zero shell exit codes are reported to the model", async () => {
   const ok = { title: "t", output: "fine", metadata: { exit: 0 } }
   await hooks["tool.execute.after"]({ tool: "bash", sessionID: "s", callID: "c" }, ok)
   assert.equal(ok.output, "fine")
+})
+
+test("hand-off through an inherited file descriptor never needs the key in the environment", () => {
+  reset()
+  const env = { [ENV_KEY_FD]: "3", [ENV_LABEL]: "Linux", [ENV_MODE]: "default" }
+  const cred = consumeHandoff(env, (fd) => (fd === "3" ? "sk-mock-fromfd-4242\n" : undefined))
+  assert.equal(cred.key, "sk-mock-fromfd-4242")
+  assert.equal(env[ENV_KEY_FD], undefined)
+  assert.equal(env[ENV_KEY], undefined)
+})
+
+test("restore-env is applied to agent shells and validated", async () => {
+  reset()
+  process.env.DEEPSEEK_AGENT_RESTORE_ENV = JSON.stringify({ XDG_DATA_HOME: "/home/u/.local/share", "bad name": "x", N: 1 })
+  const hooks = await DeepSeekAgentPlugin({ client: fakeClient({}) })
+  delete process.env.DEEPSEEK_AGENT_RESTORE_ENV
+  const out = { env: {} }
+  await hooks["shell.env"]({ cwd: "." }, out)
+  assert.equal(out.env.XDG_DATA_HOME, "/home/u/.local/share")
+  assert.equal(out.env["bad name"], undefined)
+  assert.equal(out.env.DEEPSEEK_AGENT_RESTORE_ENV, "")
+  assert.equal(out.env.DEEPSEEK_AGENT_KEY_FD, "")
+  assert.deepEqual(parseRestoreEnv("not json"), {})
 })
