@@ -61,7 +61,14 @@ jobs:
           npm audit signatures
       - name: npm publish dry run
         working-directory: packages/eazen-agent
-        run: npm publish --dry-run --ignore-scripts
+        # Only meaningful for an unreleased version; npm refuses dry runs over published versions.
+        run: |
+          v="$(node -p 'require("./package.json").version')"
+          if npm view "eazen-agent@$v" version >/dev/null 2>&1; then
+            echo "eazen-agent@$v is already published; skipping the publish dry run"
+          else
+            npm publish --dry-run --ignore-scripts
+          fi
 
   e2e-linux:
     name: Linux end-to-end (${{ matrix.name }})
