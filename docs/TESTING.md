@@ -89,11 +89,5 @@ Coverage by requirement:
 - **Desktop UI clicks.** The desktop tests call the same preload bridge and engine API the buttons
   use, but they don't click the buttons. The confirmation dialogs of "Change Default API" and
   "Remove Default API" are native dialogs and were not automated; the backend they call was tested.
-- **Unicode workspace paths on the GitHub Windows runner.** On the hosted runner (no interactive
-  console, non-UTF-8 code page), two tests that use a workspace path containing `ü 测试` failed:
-  the path was displayed and passed on garbled. The same tests pass on the development machine
-  (Windows 11, interactive console). The root cause is not yet determined, so CI runs the Windows
-  suite with an ASCII workspace path (`-AsciiWorkspace`). Unicode paths are still covered by the
-  local runs and by every Linux job.
 - **Known limitation (reported by the suite):** live streaming output of a command that prints a key
   is kept in OpenCode's local event log. See [SECURITY.md](SECURITY.md).

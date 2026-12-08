@@ -110,9 +110,7 @@ jobs:
         run: powershell -ExecutionPolicy Bypass -File scripts/install.ps1 -SkipDesktop -NoShortcuts
       - name: Mocked regression suite
         shell: powershell
-        # The hosted runner has no interactive console and a non-UTF-8 code page; Unicode
-        # workspace paths are covered locally and on every Linux job (docs/TESTING.md).
-        run: powershell -ExecutionPolicy Bypass -File tests/run-tests.ps1 -SkipDesktop -AsciiWorkspace
+        run: powershell -ExecutionPolicy Bypass -File tests/run-tests.ps1 -SkipDesktop
       - name: Report failed tests as annotations
         if: failure()
         shell: bash
