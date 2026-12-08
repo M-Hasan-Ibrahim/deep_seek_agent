@@ -70,7 +70,7 @@ SSH and headless servers work.
 | Fedora 45 | official `fedora` container, x86_64 | 27/27 passed |
 | Arch Linux | official `archlinux` container, x86_64 | 27/27 passed |
 | WSL2 (Ubuntu 24.04) | Windows 11, x86_64; install from the public registry and first run | passed |
-| ARM64 (aarch64) | unit tests on native GitHub ARM64 runners; full suite in CI on native ARM64 Kali | see CI |
+| Kali Linux Rolling, ARM64 (aarch64) | official container on a native GitHub ARM64 runner (CI) | full end-to-end suite passed |
 
 The tests used a mocked DeepSeek API and fake keys. Other glibc-based distributions with a
 supported Node.js should work, but are not tested. Not supported: 32-bit systems, Node.js older
