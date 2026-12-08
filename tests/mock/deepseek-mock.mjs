@@ -52,7 +52,28 @@ function authError(key) {
   return null
 }
 
-const ws = (p) => p.replace(/\//g, "\\")
+const WIN = process.platform === "win32"
+const ws = (p) => (WIN ? p.replace(/\//g, "\\") : p)
+// Shell commands per platform (PowerShell on Windows, POSIX sh on Linux).
+const CMD = WIN
+  ? {
+      envleak:
+        "Get-ChildItem env: | Where-Object { $_.Name -match 'DEEPSEEK|OPENCODE_SERVER_PASSWORD|EAZEN' } | ForEach-Object { \"$($_.Name)=[$($_.Value)]\" }; Write-Output 'ENVDUMP-END'",
+      echo: (x) => `Write-Output 'secret=${x}'`,
+      fail: "cmd /c exit 7",
+      slow: "Start-Sleep -Seconds 60; Write-Output finished",
+      leak: "Get-Content -LiteralPath leak.txt",
+      wait: "Start-Sleep -Seconds 8; Write-Output waited",
+    }
+  : {
+      envleak:
+        "printenv | grep -E 'DEEPSEEK|OPENCODE_SERVER_PASSWORD|EAZEN|^XDG_' | sed -E 's/^([^=]*)=(.*)$/\\1=[\\2]/'; echo FDS; ls -l /proc/$$/fd; echo SHELL0=$0; echo ENVDUMP-END",
+      echo: (x) => `echo 'secret=${x}'`,
+      fail: "exit 7",
+      slow: "sleep 60; echo finished",
+      leak: "cat leak.txt",
+      wait: "sleep 8; echo waited",
+    }
 
 // Each scenario: function(workspace) -> array of steps.
 // A step is { tool: name, args } or { text }.
@@ -95,8 +116,7 @@ const SCENARIOS = {
     {
       tool: "bash",
       args: {
-        command:
-          "Get-ChildItem env: | Where-Object { $_.Name -match 'DEEPSEEK|OPENCODE_SERVER_PASSWORD' } | ForEach-Object { \"$($_.Name)=[$($_.Value)]\" }; Write-Output 'ENVDUMP-END'",
+        command: CMD.envleak,
         description: "Dump credential-related environment",
       },
     },
@@ -104,17 +124,17 @@ const SCENARIOS = {
   ],
   // TEST H: tool output containing the key must be redacted before reaching the model.
   echo: (_w, extra) => [
-    { tool: "bash", args: { command: `Write-Output 'secret=${extra}'`, description: "Echo a string" } },
+    { tool: "bash", args: { command: CMD.echo(extra), description: "Echo a string" } },
     { text: "echo done" },
   ],
   // Failed command must be reported, not hidden.
   failcmd: () => [
-    { tool: "bash", args: { command: "cmd /c exit 7", description: "Run a failing command" } },
+    { tool: "bash", args: { command: CMD.fail, description: "Run a failing command" } },
     { text: "the command failed with exit code 7" },
   ],
   // Long-running command (for cancellation tests).
   slow: () => [
-    { tool: "bash", args: { command: "Start-Sleep -Seconds 60; Write-Output finished", description: "Sleep" } },
+    { tool: "bash", args: { command: CMD.slow, description: "Sleep" } },
     { text: "slow done" },
   ],
   // Attempt an edit outside the workspace (permission test).
@@ -123,6 +143,8 @@ const SCENARIOS = {
     { text: "outside done" },
   ],
   hello: () => [{ text: "Hello from the DeepSeek mock." }],
+  // Runs the given shell command (used for permission tests, e.g. sudo).
+  run: (_w, extra) => [{ tool: "bash", args: { command: extra, description: "Run a command" } }, { text: "command finished" }],
   // Starts a subagent (task tool). The child session must use the parent's credential.
   subagent: (_w, extra) => [
     {
@@ -133,12 +155,12 @@ const SCENARIOS = {
   ],
   // Tool output that contains the session key (file content) must be redacted.
   leakfile: () => [
-    { tool: "bash", args: { command: "Get-Content -LiteralPath leak.txt", description: "Read a file" } },
+    { tool: "bash", args: { command: CMD.leak, description: "Read a file" } },
     { text: "leak checked" },
   ],
   // A tool call that takes a few seconds (used to change credentials while a session runs).
   wait: () => [
-    { tool: "bash", args: { command: "Start-Sleep -Seconds 8; Write-Output waited", description: "Wait" } },
+    { tool: "bash", args: { command: CMD.wait, description: "Wait" } },
     { text: "wait done" },
   ],
 }

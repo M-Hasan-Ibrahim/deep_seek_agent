@@ -26,6 +26,14 @@ Import-Module (Join-Path $Root 'launcher\DeepSeekAgent.psm1') -Force -DisableNam
 # Sandbox
 # ------------------------------------------------------------------------------------------
 $Sandbox = Join-Path $env:TEMP ('dsa-test-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+New-Item -ItemType Directory -Force -Path $Sandbox | Out-Null
+# %TEMP% can contain 8.3 short names (e.g. C:\Users\RUNNER~1 on GitHub runners); the launcher
+# reports long paths, so the sandbox must use the long form too.
+if (-not ('DsaTest.LongPath' -as [type])) {
+    Add-Type -Namespace DsaTest -Name LongPath -MemberDefinition '[DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern uint GetLongPathName(string s, System.Text.StringBuilder b, uint n);'
+}
+$longPath = New-Object Text.StringBuilder 1024
+if ([DsaTest.LongPath]::GetLongPathName($Sandbox, $longPath, 1024) -gt 0) { $Sandbox = $longPath.ToString() }
 $WS = Join-Path $Sandbox "work space ü 测试"
 New-Item -ItemType Directory -Force -Path $WS, "$Sandbox\home", "$Sandbox\data", "$Sandbox\outside" | Out-Null
 $MockLog = Join-Path $Sandbox 'mock.jsonl'

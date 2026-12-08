@@ -6,7 +6,7 @@
       "title": "Read-only / planning",
       "description": "The agent can read and search files and run a small set of read-only commands. File edits are denied; other commands are denied.",
       "permission": {
-        "read": "allow",
+        "read": { "*": "allow", "*.env": "ask", "*.env.*": "ask", "*.env.example": "allow" },
         "glob": "allow",
         "grep": "allow",
         "list": "allow",
@@ -49,7 +49,7 @@
       "title": "Approval-based (default)",
       "description": "Reading and searching inside the workspace is allowed. Every file edit and every command that is not a known read-only command asks for approval first.",
       "permission": {
-        "read": "allow",
+        "read": { "*": "allow", "*.env": "ask", "*.env.*": "ask", "*.env.example": "allow" },
         "glob": "allow",
         "grep": "allow",
         "list": "allow",
@@ -87,7 +87,7 @@
       "title": "Trusted workspace / autonomous",
       "description": "Edits and commands run without asking. Commits, pushes, destructive deletes, history rewrites, access outside the workspace and web search still ask. Shutdown/restart commands are denied.",
       "permission": {
-        "read": "allow",
+        "read": { "*": "allow", "*.env": "ask", "*.env.*": "ask", "*.env.example": "allow" },
         "glob": "allow",
         "grep": "allow",
         "list": "allow",

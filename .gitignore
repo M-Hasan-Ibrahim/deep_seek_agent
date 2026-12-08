@@ -1,6 +1,6 @@
 # Build/runtime artifacts (recreated by scripts/install.ps1)
 .tools/
-bin/
+/bin/
 agent/node_modules/
 desktop/build/
 desktop/app/
@@ -15,3 +15,4 @@ tests/last-results.json
 .env
 *.env
 tests/last-install-results.json
+dist/

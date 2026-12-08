@@ -2,3 +2,12 @@
 *.ps1 text eol=crlf
 *.psm1 text eol=crlf
 *.patch -text
+# Files shipped to / executed on Linux must keep LF line endings on every checkout.
+packages/eazen-agent/** text eol=lf
+agent/plugin/*.js text eol=lf
+agent/config/*.json text eol=lf
+tests/mock/*.mjs text eol=lf
+tests/plugin.test.mjs text eol=lf
+.github/** text eol=lf
+*.sh text eol=lf
+*.py text eol=lf

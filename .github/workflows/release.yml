@@ -1,0 +1,85 @@
+name: Release (npm)
+
+# Publishes eazen-agent to npm when a version tag (v1.2.3) is pushed to the public repository.
+# - Never runs for pull requests (tag pushes only) and never from forks or other repositories.
+# - Uses npm trusted publishing (OIDC): no long-lived npm token is stored in GitHub.
+# - Publishes with provenance; requires approval through the "npm-publish" environment.
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.repository == 'M-Hasan-Ibrahim/deep_seek_agent'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Tag matches package version
+        working-directory: packages/eazen-agent
+        run: |
+          v="$(node -p 'require("./package.json").version')"
+          test "v$v" = "${GITHUB_REF_NAME}" || { echo "tag ${GITHUB_REF_NAME} != package version $v"; exit 1; }
+      - name: Unit tests
+        run: |
+          node --test tests/plugin.test.mjs
+          cd packages/eazen-agent && node scripts/sync-shared.mjs && npm test
+      - name: Package validation
+        working-directory: packages/eazen-agent
+        run: node test/check-package.mjs
+      - name: End-to-end (Kali, mocked API)
+        run: bash packages/eazen-agent/test/run-linux-tests.sh kalilinux/kali-rolling kali
+
+  publish:
+    needs: verify
+    if: github.repository == 'M-Hasan-Ibrahim/deep_seek_agent'
+    runs-on: ubuntu-24.04
+    environment: npm-publish
+    permissions:
+      contents: read
+      id-token: write # OIDC token for npm trusted publishing + provenance
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+      - name: Publish with provenance (trusted publishing)
+        working-directory: packages/eazen-agent
+        run: npm publish --provenance --access public
+
+  github-release:
+    needs: publish
+    if: github.repository == 'M-Hasan-Ibrahim/deep_seek_agent'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # create the GitHub release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Build release notes and tarball
+        working-directory: packages/eazen-agent
+        run: |
+          npm pack
+          node -e '
+            const v = require("./package.json").version
+            const log = require("fs").readFileSync("CHANGELOG.md", "utf8")
+            const m = log.split(/^## /m).find((s) => s.startsWith(v + "\n") || s.startsWith(v + " "))
+            require("fs").writeFileSync("release-notes.md", m ? m.slice(m.indexOf("\n") + 1) : "See CHANGELOG.md")'
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" packages/eazen-agent/eazen-agent-*.tgz --title "$GITHUB_REF_NAME" --notes-file packages/eazen-agent/release-notes.md --verify-tag

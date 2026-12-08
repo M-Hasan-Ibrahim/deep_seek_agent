@@ -1,0 +1,141 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "feature/**"]
+  pull_request:
+  workflow_dispatch:
+
+# Least privilege: no job needs more than read access to the repository.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Unit tests (Node ${{ matrix.node }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+        node: ["22", "24", "26"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Plugin unit tests (shared with the Windows edition)
+        run: node --test tests/plugin.test.mjs
+      - name: Launcher unit tests
+        working-directory: packages/eazen-agent
+        run: |
+          node scripts/sync-shared.mjs
+          npm test
+
+  package:
+    name: Package validation and dependency audit
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Inspect the files that would be published
+        working-directory: packages/eazen-agent
+        run: node test/check-package.mjs
+      - name: Dependency vulnerability audit (runtime dependencies)
+        working-directory: packages/eazen-agent
+        run: npm audit --omit=dev --audit-level=moderate
+      - name: Verify registry signatures of dependencies
+        working-directory: packages/eazen-agent
+        run: |
+          npm ci --ignore-scripts
+          npm audit signatures
+      - name: npm publish dry run
+        working-directory: packages/eazen-agent
+        # Only meaningful for an unreleased version; npm refuses dry runs over published versions.
+        run: |
+          v="$(node -p 'require("./package.json").version')"
+          if npm view "eazen-agent@$v" version >/dev/null 2>&1; then
+            echo "eazen-agent@$v is already published; skipping the publish dry run"
+          else
+            npm publish --dry-run --ignore-scripts
+          fi
+
+  e2e-linux:
+    name: Linux end-to-end (${{ matrix.name }})
+    needs: [unit, package]
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: kali, image: kalilinux/kali-rolling, runner: ubuntu-24.04 }
+          - { name: kali-arm64, image: kalilinux/kali-rolling, runner: ubuntu-24.04-arm }
+          - { name: ubuntu, image: "ubuntu:24.04", runner: ubuntu-24.04 }
+          - { name: debian, image: "debian:12", runner: ubuntu-24.04 }
+          - { name: fedora, image: "fedora:latest", runner: ubuntu-24.04 }
+          - { name: arch, image: "archlinux:latest", runner: ubuntu-24.04 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Run the suite in an official ${{ matrix.image }} container (mocked API, fake keys)
+        run: bash packages/eazen-agent/test/run-linux-tests.sh "${{ matrix.image }}" "${{ matrix.name }}"
+      - name: Report failed tests as annotations
+        if: failure()
+        run: node packages/eazen-agent/test/annotate-results.mjs packages/eazen-agent/test/out/results-*.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: e2e-results-${{ matrix.name }}
+          path: packages/eazen-agent/test/out/results-*.json
+
+  windows-regression:
+    name: Windows regression (DeepSeek Agent, terminal)
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Install the terminal edition (no desktop build in CI)
+        shell: powershell
+        run: powershell -ExecutionPolicy Bypass -File scripts/install.ps1 -SkipDesktop -NoShortcuts
+      - name: Mocked regression suite
+        shell: powershell
+        run: powershell -ExecutionPolicy Bypass -File tests/run-tests.ps1 -SkipDesktop
+      - name: Report failed tests as annotations
+        if: failure()
+        shell: bash
+        run: |
+          if [ -f tests/last-results.json ]; then
+            node packages/eazen-agent/test/annotate-results.mjs tests/last-results.json
+          else
+            echo "::error::no test results file (the install step may have failed)"
+          fi
+
+  secret-scan:
+    name: Secret scanning (full history)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

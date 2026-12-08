@@ -1,0 +1,60 @@
+{
+  "name": "eazen-agent",
+  "version": "1.0.1",
+  "description": "AI coding agent for the Linux terminal, powered by the DeepSeek API and built on OpenCode. Independent distribution, bring your own DeepSeek API key.",
+  "type": "module",
+  "bin": {
+    "eazen-agent": "bin/eazen-agent.js"
+  },
+  "files": [
+    "bin/",
+    "lib/",
+    "engine/",
+    "completions/",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "os": [
+    "linux"
+  ],
+  "cpu": [
+    "x64",
+    "arm64"
+  ],
+  "dependencies": {
+    "opencode-ai": "1.19.6"
+  },
+  "scripts": {
+    "prepack": "node scripts/sync-shared.mjs",
+    "test": "node --test test/unit.test.mjs"
+  },
+  "keywords": [
+    "ai",
+    "coding-agent",
+    "deepseek",
+    "opencode",
+    "cli",
+    "terminal",
+    "linux",
+    "kali"
+  ],
+  "author": "M-Hasan-Ibrahim",
+  "license": "MIT",
+  "homepage": "https://github.com/M-Hasan-Ibrahim/deep_seek_agent/tree/main/packages/eazen-agent#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/M-Hasan-Ibrahim/deep_seek_agent.git",
+    "directory": "packages/eazen-agent"
+  },
+  "bugs": {
+    "url": "https://github.com/M-Hasan-Ibrahim/deep_seek_agent/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

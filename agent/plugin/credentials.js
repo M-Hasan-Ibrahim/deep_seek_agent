@@ -15,13 +15,23 @@
 // Plain ESM JavaScript with no dependencies: it runs both in the Bun-based CLI engine and
 // in the Node-based Electron sidecar of the desktop app.
 
+import { closeSync, readFileSync } from "node:fs"
+
 export const REGISTRY_SYMBOL = Symbol.for("deepseek-agent.credentials.v1")
 export const ENV_KEY = "DEEPSEEK_AGENT_KEY_HANDOFF"
 export const ENV_LABEL = "DEEPSEEK_AGENT_KEY_LABEL"
 export const ENV_MODE = "DEEPSEEK_AGENT_KEY_MODE"
+// Optional (Linux launcher): the key is written to an inherited pipe instead of the environment,
+// so it never appears in /proc/<pid>/environ. Value = file descriptor number (not a secret).
+export const ENV_KEY_FD = "DEEPSEEK_AGENT_KEY_FD"
+// Optional: JSON {NAME: value} restored for agent-executed shells (e.g. the user's own XDG_*
+// directories, which the launcher overrides only for the engine). "" means unset/empty.
+export const ENV_RESTORE = "DEEPSEEK_AGENT_RESTORE_ENV"
+// Optional: product-specific text telling users how to configure a key.
+export const ENV_SETUP_HINT = "DEEPSEEK_AGENT_SETUP_HINT"
 export const PROVIDER_ID = "deepseek"
 // Variables that must never reach agent-executed processes.
-export const SCRUBBED_ENV = [ENV_KEY, "DEEPSEEK_API_KEY", "OPENCODE_SERVER_PASSWORD"]
+export const SCRUBBED_ENV = [ENV_KEY, ENV_KEY_FD, "DEEPSEEK_API_KEY", "EAZEN_AGENT_API_KEY", "OPENCODE_SERVER_PASSWORD"]
 export const REDACTION = "[REDACTED: DeepSeek API key]"
 
 export function fingerprint(key) {
@@ -45,10 +55,27 @@ export function registry() {
   return g[REGISTRY_SYMBOL]
 }
 
-/** Consume the hand-off variables exactly once per process. */
-export function consumeHandoff(env = process.env) {
+function readKeyFromFd(raw) {
+  const fd = Number(raw)
+  if (!Number.isInteger(fd) || fd < 3) return undefined
+  let key
+  try {
+    key = readFileSync(fd, "utf8")
+  } catch {
+    key = undefined
+  }
+  try {
+    closeSync(fd)
+  } catch {}
+  return key
+}
+
+/** Consume the hand-off (environment variable or inherited pipe) exactly once per process. */
+export function consumeHandoff(env = process.env, readFd = readKeyFromFd) {
   const reg = registry()
-  const key = env[ENV_KEY]
+  const fromFd = env[ENV_KEY_FD] && !reg.process ? readFd(env[ENV_KEY_FD]) : undefined
+  delete env[ENV_KEY_FD]
+  const key = fromFd || env[ENV_KEY]
   if (key && !reg.process) {
     reg.process = {
       key: key.trim(),
@@ -135,9 +162,24 @@ export function isAllowedBaseURL(url, allowLoopback = false) {
   return false
 }
 
+export function parseRestoreEnv(raw) {
+  if (!raw) return {}
+  try {
+    const value = JSON.parse(raw)
+    if (!value || typeof value !== "object" || Array.isArray(value)) return {}
+    return Object.fromEntries(Object.entries(value).filter(([k, v]) => /^[A-Z_][A-Z0-9_]*$/.test(k) && typeof v === "string"))
+  } catch {
+    return {}
+  }
+}
+
 export const DeepSeekAgentPlugin = async ({ client }) => {
   consumeHandoff()
   const allowLoopback = process.env[ENV_ALLOW_LOOPBACK] === "1"
+  const restore = parseRestoreEnv(process.env[ENV_RESTORE])
+  const setupHint =
+    process.env[ENV_SETUP_HINT] ||
+    "Run `deepseek --set-default` in PowerShell or use Settings > DeepSeek API in the desktop app."
   return {
     "chat.headers": async (input, output) => {
       const providerID = input?.model?.providerID ?? input?.provider?.info?.id ?? input?.provider?.id
@@ -152,16 +194,18 @@ export const DeepSeekAgentPlugin = async ({ client }) => {
       const cred = await resolveCredential(client, input.sessionID)
       if (!cred) {
         throw new Error(
-          "DeepSeek Agent: no API key is available for this session. " +
-            "Run `deepseek --set-default` in PowerShell or use Settings > DeepSeek API in the desktop app.",
+          "DeepSeek Agent: no API key is available for this session. " + setupHint,
         )
       }
       output.headers["Authorization"] = `Bearer ${cred.key}`
     },
     "shell.env": async (_input, output) => {
+      for (const [name, value] of Object.entries(restore)) output.env[name] = value
       for (const name of SCRUBBED_ENV) output.env[name] = ""
       output.env[ENV_LABEL] = ""
       output.env[ENV_MODE] = ""
+      output.env[ENV_RESTORE] = ""
+      output.env[ENV_SETUP_HINT] = ""
     },
     "tool.execute.after": async (input, output) => {
       // OpenCode keeps the shell exit code only in UI metadata; tell the model about failures too.
