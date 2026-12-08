@@ -1,6 +1,6 @@
 {
   "name": "eazen-agent",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "AI coding agent for the Linux terminal, powered by the DeepSeek API and built on OpenCode. Independent distribution, bring your own DeepSeek API key.",
   "type": "module",
   "bin": {

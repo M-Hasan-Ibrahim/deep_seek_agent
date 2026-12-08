@@ -14,6 +14,7 @@ const PREFIX = path.join(HOME, ".npm-global")
 const BIN = path.join(PREFIX, "bin", "eazen-agent")
 const PKG = fs.readdirSync("/work/pkg").find((f) => /^eazen-agent-\d+\.\d+\.\d+\.tgz$/.test(f))
 const UPGRADE = fs.readdirSync("/work/pkg").find((f) => /-upgradetest\.tgz$/.test(f))
+const UPGRADE_VERSION = UPGRADE?.match(/^eazen-agent-(\d+\.\d+\.\d+)-upgradetest\.tgz$/)?.[1]
 const WS = path.join(HOME, "work space ü 测试")
 const LOG = path.join(HOME, "mock.jsonl")
 const results = []
@@ -452,7 +453,7 @@ await test("U", "npm upgrade keeps the key, settings and history; uninstall keep
   const settingsBefore = fs.readFileSync(path.join(HOME, ".config/eazen-agent/settings.json"), "utf8")
   const r = run("npm", ["install", "-g", `/work/pkg/${UPGRADE}`], { cwd: HOME, timeout: 600000 })
   assert(r.code === 0, `upgrade failed: ${r.out.slice(-500)}`)
-  assert(/Eazen Agent 1\.0\.1/.test(dsa(["--version"]).out), "version not upgraded")
+  assert(dsa(["--version"]).out.includes(`Eazen Agent ${UPGRADE_VERSION}`), `version not upgraded to ${UPGRADE_VERSION}`)
   assert(fs.readFileSync(path.join(HOME, ".config/eazen-agent/settings.json"), "utf8") === settingsBefore, "settings changed by upgrade")
   const again = pty([BIN, "--default", "--run", "[[scenario:hello]][[tag:L-upgraded]] hi"], [{ expect: "Vault passphrase", send: `${PASS}\r` }])
   assert(again.exit === 0 && authFor("L-upgraded").join() === mockFp(K.K1), "default key unusable after upgrade")

@@ -40,14 +40,16 @@ foreach ($item in 'bin', 'lib', 'engine', 'completions', 'package.json', 'README
     if (Test-Path $src) { Copy-Item -Recurse -Path $src -Destination (Join-Path $up $item) }
 }
 $pj = Get-Content (Join-Path $up 'package.json') -Raw | ConvertFrom-Json
-$pj.version = '1.0.1'
+$v = [version]$pj.version
+$upVersion = "$($v.Major).$($v.Minor).$($v.Build + 1)"
+$pj.version = $upVersion
 [IO.File]::WriteAllText((Join-Path $up 'package.json'), ($pj | ConvertTo-Json -Depth 10), (New-Object Text.UTF8Encoding($false)))
 Push-Location $up
 try {
     # engine/ was synced above; reuse it (the copy has no access to the repository layout)
     Invoke-Native npm.cmd @('pack', '--ignore-scripts', '--pack-destination', $up) | Out-Null
 } finally { Pop-Location }
-Move-Item (Join-Path $up 'eazen-agent-1.0.1.tgz') (Join-Path $PackDir 'eazen-agent-1.0.1-upgradetest.tgz')
+Move-Item (Join-Path $up "eazen-agent-$upVersion.tgz") (Join-Path $PackDir "eazen-agent-$upVersion-upgradetest.tgz")
 Remove-Item -Recurse -Force $up
 
 # 2. Run each distribution.

@@ -3,6 +3,13 @@
 All notable changes to this package are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## 1.0.1
+
+- Local history scrub: if a key printed by an agent command still survives in free database
+  pages after the post-session replacement, the history database is now rebuilt (VACUUM), so the
+  key no longer remains anywhere in the file (found on Debian 12).
+- README: list of tested distributions.
+
 ## 1.0.0
 
 First public release.

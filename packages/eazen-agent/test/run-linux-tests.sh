@@ -16,9 +16,9 @@ if ! ls "$OUT/pkg"/eazen-agent-[0-9]*.[0-9].tgz >/dev/null 2>&1; then
   (cd "$PKG" && npm pack --pack-destination "$OUT/pkg")
   UP="$(mktemp -d)"
   cp -r "$PKG"/{bin,lib,engine,completions,package.json,README.md,LICENSE,THIRD_PARTY_NOTICES.md,CHANGELOG.md} "$UP"/
-  node -e 'const f=process.argv[1];const p=require(f);p.version="1.0.1";require("fs").writeFileSync(f,JSON.stringify(p,null,2))' "$UP/package.json"
+  UPV="$(node -e 'const f=process.argv[1];const p=require(f);const v=p.version.split(".").map(Number);v[2]++;p.version=v.join(".");require("fs").writeFileSync(f,JSON.stringify(p,null,2));console.log(p.version)' "$UP/package.json")"
   (cd "$UP" && npm pack --ignore-scripts --pack-destination "$UP" >/dev/null)
-  mv "$UP/eazen-agent-1.0.1.tgz" "$OUT/pkg/eazen-agent-1.0.1-upgradetest.tgz"
+  mv "$UP/eazen-agent-$UPV.tgz" "$OUT/pkg/eazen-agent-$UPV-upgradetest.tgz"
   rm -rf "$UP"
 fi
 
