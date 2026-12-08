@@ -62,7 +62,15 @@ SSH and headless servers work.
 
 ### Tested distributions
 
-<!-- TESTED-DISTROS -->
+| Distribution | How it was tested (December 2026) | Result |
+|---|---|---|
+| Kali Linux Rolling | official `kalilinux/kali-rolling` container, x86_64, Node.js 24 | 27/27 end-to-end tests passed; install from the public registry verified |
+| Ubuntu 24.04 LTS | official `ubuntu:24.04` container, x86_64 | 27/27 passed |
+| Debian 12 (bookworm) | official `debian:12` container, x86_64 | 27/27 passed |
+| Fedora 45 | official `fedora` container, x86_64 | 27/27 passed |
+| Arch Linux | official `archlinux` container, x86_64 | 27/27 passed |
+| WSL2 (Ubuntu 24.04) | Windows 11, x86_64; install from the public registry and first run | passed |
+| ARM64 (aarch64) | unit tests on native GitHub ARM64 runners; full suite in CI on native ARM64 Kali | see CI |
 
 The tests used a mocked DeepSeek API and fake keys. Other glibc-based distributions with a
 supported Node.js should work, but are not tested. Not supported: 32-bit systems, Node.js older
