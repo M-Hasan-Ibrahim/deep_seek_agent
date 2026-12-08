@@ -335,8 +335,41 @@ export async function scrubHistory(keys) {
     try {
       handle.exec("PRAGMA wal_checkpoint(TRUNCATE);")
     } catch {}
+    // Rows the engine overwrote during the session leave stale bytes in free pages, which
+    // secure_delete does not clean retroactively. If a key is still present anywhere in the
+    // files, rebuild the database (skipped while another session holds it open).
+    if (keys.some((k) => fileContains(db, k) || fileContains(`${db}-wal`, k))) {
+      try {
+        handle.exec("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);")
+      } catch {}
+    }
   } finally {
     handle.close()
   }
   return { scrubbed, skipped: false }
+}
+
+/** Streams a file looking for a string (handles matches across chunk boundaries). */
+function fileContains(file, needle) {
+  if (!needle || needle.length < 12) return false
+  let fd
+  try {
+    fd = fs.openSync(file, "r")
+  } catch {
+    return false
+  }
+  try {
+    const target = Buffer.from(needle)
+    const chunk = Buffer.alloc(1 << 20)
+    let carry = Buffer.alloc(0)
+    for (;;) {
+      const n = fs.readSync(fd, chunk, 0, chunk.length, null)
+      if (n <= 0) return false
+      const buf = Buffer.concat([carry, chunk.subarray(0, n)])
+      if (buf.indexOf(target) !== -1) return true
+      carry = buf.subarray(Math.max(0, buf.length - target.length + 1))
+    }
+  } finally {
+    fs.closeSync(fd)
+  }
 }

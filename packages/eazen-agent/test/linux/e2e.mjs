@@ -311,11 +311,13 @@ await test("L/M/N", "agent works in the right directory (spaces, Unicode, symlin
 
 await test("D", "interactive OpenCode terminal UI: prompt typed in a real terminal is answered with the right key", async () => {
   const r = pty([BIN, "--default"], [
-    { expect: "Starting Eazen Agent", delay: 6, send: "[[scenario:hello]][[tag:L-tui]] hello from the tui" },
+    { expect: "Starting Eazen Agent" },
+    // wait until the TUI has rendered its status line (input ready) before typing
+    { expect: "Build", delay: 3, send: "[[scenario:hello]][[tag:L-tui]] hello from the tui" },
     { expect: "hello from the tui", delay: 1, send: "\r" },
     { expect: "Hello from the DeepSeek mock", delay: 2, signal: "SIGTERM" },
   ], { env: { EAZEN_AGENT_API_KEY: K.KA, COLUMNS: "120", LINES: "40" }, timeout: 120 })
-  assert(r.steps_done === 3, `TUI interaction incomplete (step ${r.steps_done}): ${stripAnsi(r.transcript).slice(-400)}`)
+  assert(r.steps_done === 4, `TUI interaction incomplete (step ${r.steps_done}): ${stripAnsi(r.transcript).slice(-400)}`)
   assert(authFor("L-tui").join() === mockFp(K.KA), `TUI used ${authFor("L-tui")}`)
   assert(await waitFor(() => findProc(/opencode-linux/).length === 0, 10000), "engine still running after the TUI was closed")
 })
