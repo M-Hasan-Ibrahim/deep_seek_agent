@@ -1,85 +1,120 @@
 name: Release (npm)
 
-# Publishes eazen-agent to npm when a version tag (v1.2.3) is pushed to the public repository.
-# - Never runs for pull requests (tag pushes only) and never from forks or other repositories.
-# - Uses npm trusted publishing (OIDC): no long-lived npm token is stored in GitHub.
-# - Publishes with provenance; requires approval through the "npm-publish" environment.
+# Continuous Delivery for eazen-agent. No manual tagging:
+#   1. You bump "version" in packages/eazen-agent/package.json and push to main.
+#   2. The full CI workflow runs on that commit.
+#   3. When CI succeeds, this workflow checks whether that version is already on npm.
+#      - already published -> nothing happens (ordinary commits)
+#      - new version       -> waits for approval in the "npm-publish" environment,
+#                             publishes with provenance (npm trusted publishing, no token),
+#                             then creates the tag vX.Y.Z and a GitHub release.
+# Only pushes to main of this repository can trigger a release (never pull requests or forks).
 on:
-  push:
-    tags: ["v*.*.*"]
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
 
 permissions:
   contents: read
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
-  verify:
-    if: github.repository == 'M-Hasan-Ibrahim/deep_seek_agent'
+  check:
+    name: Is there a new version to release?
+    if: >-
+      github.repository == 'M-Hasan-Ibrahim/deep_seek_agent' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main'
     runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      release: ${{ steps.v.outputs.release }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
-      - name: Tag matches package version
+      - name: Compare package version with npm
+        id: v
         working-directory: packages/eazen-agent
         run: |
-          v="$(node -p 'require("./package.json").version')"
-          test "v$v" = "${GITHUB_REF_NAME}" || { echo "tag ${GITHUB_REF_NAME} != package version $v"; exit 1; }
-      - name: Unit tests
-        run: |
-          node --test tests/plugin.test.mjs
-          cd packages/eazen-agent && node scripts/sync-shared.mjs && npm test
-      - name: Package validation
-        working-directory: packages/eazen-agent
-        run: node test/check-package.mjs
-      - name: End-to-end (Kali, mocked API)
-        run: bash packages/eazen-agent/test/run-linux-tests.sh kalilinux/kali-rolling kali
+          version="$(node -p 'require("./package.json").version')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if npm view "eazen-agent@$version" version >/dev/null 2>&1; then
+            echo "eazen-agent@$version is already on npm; nothing to release."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          elif git ls-remote --exit-code --tags "https://github.com/${GITHUB_REPOSITORY}.git" "refs/tags/v$version" >/dev/null; then
+            echo "::error::Tag v$version exists but the version is not on npm; resolve manually."
+            exit 1
+          else
+            echo "New version $version: release will wait for approval."
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
 
   publish:
-    needs: verify
-    if: github.repository == 'M-Hasan-Ibrahim/deep_seek_agent'
+    name: Publish eazen-agent@${{ needs.check.outputs.version }} to npm
+    needs: check
+    if: needs.check.outputs.release == 'true'
     runs-on: ubuntu-24.04
-    environment: npm-publish
+    environment: npm-publish # required reviewer = manual approval
     permissions:
       contents: read
       id-token: write # OIDC token for npm trusted publishing + provenance
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           registry-url: "https://registry.npmjs.org"
+      - name: Package validation
+        working-directory: packages/eazen-agent
+        run: node test/check-package.mjs
       - name: Publish with provenance (trusted publishing)
         working-directory: packages/eazen-agent
         run: npm publish --provenance --access public
 
   github-release:
-    needs: publish
-    if: github.repository == 'M-Hasan-Ibrahim/deep_seek_agent'
+    name: Tag v${{ needs.check.outputs.version }} and create the GitHub release
+    needs: [check, publish]
     runs-on: ubuntu-24.04
     permissions:
-      contents: write # create the GitHub release
+      contents: write # create the tag and the release
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
-      - name: Build release notes and tarball
+      - name: Release notes and tarball
         working-directory: packages/eazen-agent
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
         run: |
           npm pack
           node -e '
-            const v = require("./package.json").version
+            const v = process.env.VERSION
             const log = require("fs").readFileSync("CHANGELOG.md", "utf8")
             const m = log.split(/^## /m).find((s) => s.startsWith(v + "\n") || s.startsWith(v + " "))
             require("fs").writeFileSync("release-notes.md", m ? m.slice(m.indexOf("\n") + 1) : "See CHANGELOG.md")'
-      - name: Create GitHub release
+      - name: Create tag and GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" packages/eazen-agent/eazen-agent-*.tgz --title "$GITHUB_REF_NAME" --notes-file packages/eazen-agent/release-notes.md --verify-tag
+          VERSION: ${{ needs.check.outputs.version }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: >-
+          gh release create "v$VERSION" "packages/eazen-agent/eazen-agent-$VERSION.tgz"
+          --repo "$GITHUB_REPOSITORY" --target "$SHA" --title "eazen-agent $VERSION"
+          --notes-file packages/eazen-agent/release-notes.md
