@@ -86,6 +86,9 @@ jobs:
           node-version: "24"
       - name: Run the suite in an official ${{ matrix.image }} container (mocked API, fake keys)
         run: bash packages/eazen-agent/test/run-linux-tests.sh "${{ matrix.image }}" "${{ matrix.name }}"
+      - name: Report failed tests as annotations
+        if: failure()
+        run: node packages/eazen-agent/test/annotate-results.mjs packages/eazen-agent/test/out/results-*.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -108,6 +111,15 @@ jobs:
       - name: Mocked regression suite
         shell: powershell
         run: powershell -ExecutionPolicy Bypass -File tests/run-tests.ps1 -SkipDesktop
+      - name: Report failed tests as annotations
+        if: failure()
+        shell: bash
+        run: |
+          if [ -f tests/last-results.json ]; then
+            node packages/eazen-agent/test/annotate-results.mjs tests/last-results.json
+          else
+            echo "::error::no test results file (the install step may have failed)"
+          fi
 
   secret-scan:
     name: Secret scanning (full history)
